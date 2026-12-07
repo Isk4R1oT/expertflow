@@ -1,0 +1,18 @@
+{
+  "mode": "expertflow_split_hot_cold_plus_mtp_k3",
+  "vllm_version": "0.34.0",
+  "model": "Qwen/Qwen3.6-35B-A3B-FP8",
+  "load_s": 230.21,
+  "c1_decode_256": {
+    "tokens": 256,
+    "elapsed_s": 22.27,
+    "decode_tok_s": 11.5
+  },
+  "c30_service_256": {
+    "num_users": 30,
+    "tokens": 7680,
+    "elapsed_s": 138.75,
+    "agg_decode_tok_s": 55.35,
+    "per_user_tok_s": 1.85
+  }
+}

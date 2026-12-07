@@ -32,7 +32,7 @@ Modern sparse Mixture-of-Experts (MoE) language models employ 32--256 fine-grain
 
 I present \textbf{ExpertFlow}, a strictly lossless ($0.00\%$ quality degradation) MoE serving runtime that unifies four mechanisms in one CUDA-graph-safe stack: (i) \emph{Zero-Training $\mathrm{RMSNorm}^{(l+1)}$ Lookahead}, predicting layer $l+1$ experts directly from the layer-$l$ residual stream with zero offline training; (ii) \emph{Warm-Fill + Roofline-Filtered Prefetch + Async CPU-Tail}, which warms free VRAM slots first and thereafter diverts cold low-token misses ($t_{\mathrm{cpu}} < t_{\mathrm{pcie}}$) to pinned host RAM threads; (iii) a \emph{Unified Elastic VRAM Pool} sharing fixed-size super-blocks between PagedAttention KV pages and MoE expert slots via a fixed-address indirection table \texttt{slot\_map[L, E]}; and (iv) a \emph{Fused Triton Slot-Indexed MoE FFN} kernel supporting both BF16 and native SM89/SM90 FP8 (\texttt{e4m3fn}) with zero CUDA-graph recaptures.
 
-Across all layers of two distinct 2025--2026 frontier MoE architectures, zero-training lookahead achieves \textbf{96.74\% recall@24} on \texttt{Qwen/Qwen3.6-35B-A3B-FP8} (40/40 layers, 256 experts) and \textbf{99.20\% recall@12} on \texttt{openai/gpt-oss-20b} (24/24 layers, 32 experts), where exact $\mathrm{RMSNorm}^{(l+1)}$ contributes $+24.35$ percentage points. On an NVIDIA L4 (22\,GiB VRAM), ExpertFlow cuts PCIe traffic by up to \textbf{2,768$\times$}, accelerates batched decode by up to \textbf{5.70$\times$} (\textbf{5.95$\times$} with MTP $k=4$), eliminates OOM across 4K$\to$256K agentic context ramps, and achieves \textbf{22.80$\times$} kernel speedup over per-expert Python loops (plus \textbf{1.80$\times$} in native FP8) with \textbf{0 CUDA-graph recaptures}.
+Across all layers of two distinct 2025--2026 frontier MoE architectures, zero-training lookahead achieves \textbf{96.74\% recall@24} on \texttt{Qwen/Qwen3.6-35B-A3B-FP8} (40/40 layers, 256 experts) and \textbf{99.20\% recall@12} on \texttt{openai/gpt-oss-20b} (24/24 layers, 32 experts), where exact $\mathrm{RMSNorm}^{(l+1)}$ contributes $+24.35$ percentage points. Integrated as a \textbf{zero-fork \texttt{vLLM 0.34.0} plugin} (\texttt{VLLM\_PLUGINS=expertflow}) serving unmodified \texttt{Qwen/Qwen3.6-35B-A3B} (Full BF16, 70\,GiB) on a single NVIDIA A100-SXM4-40GB, ExpertFlow achieves \textbf{3.41$\times$} pure batched decode speedup ($27.64 \to 94.23$\,tok/s at $c=30$, cutting serving cost from \$15.08 to \$4.42 per 1M tokens) and \textbf{2.56$\times$} pure / \textbf{3.50$\times$} with native MTP $k=3$ at $c=1$ ($3.35 \to 8.57 / 11.72$\,tok/s) with \textbf{100.0\% character-for-character greedy parity}. On an NVIDIA L4 (22\,GiB VRAM), ExpertFlow cuts PCIe traffic by up to \textbf{2,768$\times$}, accelerates standalone batched decode by up to \textbf{5.70$\times$} (\textbf{5.95$\times$} with MTP $k=4$), eliminates OOM across 4K$\to$256K agentic context ramps, and achieves \textbf{22.80$\times$} kernel speedup over per-expert Python loops (plus \textbf{1.80$\times$} in native FP8) with \textbf{0 CUDA-graph recaptures}.
 \end{abstract}
 
 \section{Introduction}
@@ -85,7 +85,38 @@ Table~\ref{tab:lookahead} reports exact $l \to l+1$ recall across \emph{every} M
 \end{tabular}
 \end{table}
 
-\subsection{End-to-End Throughput, PCIe Reduction, and Agentic 256K KV Ramp}
+\subsection{Live Zero-Fork \texttt{vLLM 0.34.0} Evaluation \& Serving Economics}
+To validate ExpertFlow inside a production serving engine without modifying upstream source code, I implemented a zero-fork \texttt{vllm.general\_plugins} plugin (\texttt{EXPERTFLOW\_ENABLE=1 VLLM\_PLUGINS=expertflow}) combining: (i) expert-only pinned UVA offload (keeping attention, norms, routers, and shared experts permanently in VRAM), (ii) \emph{Split Hot/Cold} execution inside \texttt{forward\_modular} (running hot $(token, expert)$ pairs in VRAM HBM via native \texttt{quant\_method.apply()} and cold misses on flattened $[N_{\mathrm{cold}}, 1]$ without full-batch UVA fallback), and (iii) dynamic \texttt{torch.cuda.mem\_get\_info} headroom guarding against OOM.
+
+Table~\ref{tab:vllm_a100} and Figure~\ref{fig:a100_vllm} report live end-to-end token generation on unmodified \texttt{vLLM 0.34.0} serving April 2026 \texttt{Qwen/Qwen3.6-35B-A3B} (Full BF16, 70\,GiB, 40L$\times$256E) on a single \texttt{NVIDIA A100-SXM4-40GB} (83\,GiB host RAM). Pure Split Hot/Cold (\texttt{hot=120}, no MTP) reaches \textbf{3.41$\times$} at $c=30$ ($27.64 \to 94.23$\,tok/s) and \textbf{2.56$\times$} at $c=1$ ($3.35 \to 8.57$\,tok/s) with \textbf{100.0\% character-for-character identical output} to stock \texttt{vLLM}. Enabling native \texttt{Qwen3.6} MTP ($k=3$) lifts $c=1$ to \textbf{11.72\,tok/s (3.50$\times$)}. At representative 2026 cloud pricing (\$1.50/hr for 1$\times$ A100-40GB), single-GPU serving cost drops \textbf{3.41$\times$} from \textbf{\$15.08} to \textbf{\$4.42 per 1M output tokens}.
+
+On a bandwidth-constrained \texttt{NVIDIA L4} (22\,GiB VRAM, 300\,GB/s HBM vs 12.3\,GB/s PCIe, $24\times$ ratio vs A100's $126\times$ ratio) serving \texttt{Qwen/Qwen3.6-35B-A3B-FP8}, the same zero-fork plugin accelerates startup by \textbf{2.17$\times$} ($482.0\text{s} \to 222.5\text{s}$), 30-user 163.7K-prompt serving by \textbf{1.56$\times$} ($4.28 \to 6.70$\,tok/s), 55.3K deep-agent serving by \textbf{1.66$\times$}, pure $c=30$ decode by \textbf{1.40$\times$} ($46.19 \to 64.55$\,tok/s, \$4.21$\to$\$3.01/1M tok), and $c=1$ (+MTP $k=3$) by \textbf{1.82$\times$} ($6.33 \to 11.50$\,tok/s). Notably, enabling unfiltered 24-slot lookahead staging inside live \texttt{vLLM} saturated PCIe and \emph{dropped} L4 $c=30$ throughput from $64.55 \to 49.06$\,tok/s, directly confirming Proposition~1 in production.
+
+\begin{table}[t]
+\centering
+\caption{Live zero-fork \texttt{vLLM 0.34.0} decode throughput and serving cost on 1$\times$ \texttt{NVIDIA A100-SXM4-40GB} (\texttt{Qwen/Qwen3.6-35B-A3B}, Full BF16, 70\,GiB, 40L$\times$256E).}
+\label{tab:vllm_a100}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Configuration (\texttt{vLLM 0.34.0})} & $c=1$ (tok/s) & $c=1$ Speedup & $c=30$ (tok/s) & $c=30$ Speedup & \$/1M tok \\
+\midrule
+Stock \texttt{vLLM} (\texttt{--cpu-offload-gb 42}) & 3.35 & 1.00$\times$ & 27.64 & 1.00$\times$ & \$15.08 \\
+\textbf{ExpertFlow (\texttt{hot=120}, Pure, No MTP)} & \textbf{8.57} & \textbf{2.56$\times$} & \textbf{94.23} & \textbf{3.41$\times$} & \textbf{\$4.42} \\
+\textbf{ExpertFlow (\texttt{hot=112}) + Native MTP $k=3$} & \textbf{11.72} & \textbf{3.50$\times$} & \textbf{74.87} & \textbf{2.71$\times$} & \textbf{\$5.57} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{../figures/fig5_a100_vllm_live_341x.png}
+\caption{Live zero-fork \texttt{vLLM 0.34.0} throughput on 1$\times$ \texttt{NVIDIA A100-SXM4-40GB} serving \texttt{Qwen/Qwen3.6-35B-A3B} (Full BF16, 70\,GiB): \textbf{3.41$\times$} pure speedup at $c=30$ ($94.23$\,tok/s) and \textbf{3.50$\times$} at $c=1$ with native MTP ($11.72$\,tok/s).}
+\label{fig:a100_vllm}
+\end{figure}
+
+\subsection{Standalone Runtime: PCIe Reduction, Agentic 256K KV Ramp, and Triton FP8}
 On an NVIDIA L4 (22.03\,GiB, SM89, 12.3\,GB/s measured pinned H2D) running the $40\text{L}\times 256\text{E}$ \texttt{Qwen3.6} geometry under a 20\% VRAM pool (6\,GiB):
 \begin{itemize}
   \item \textbf{Multi-tenant batch scaling (Figure~\ref{fig:e2e}):} ExpertFlow v4 (Fused Triton + Lookahead + CPU-Tail) reaches \textbf{2.58$\times$} at $c=4$, \textbf{2.90$\times$} at $c=8$, \textbf{5.70$\times$} at $c=16$ ($41.6$ vs $7.3$\,tok/s), and \textbf{5.95$\times$} with MTP $k=4$ ($43.4$\,tok/s). At $c=32$ (v3 full pool), PCIe traffic drops \textbf{2,768$\times$} ($5{,}260.0 \to 1.9$\,MiB/step).

@@ -1,0 +1,23 @@
+{
+  "vllm_version": "0.34.0",
+  "model": "Qwen/Qwen3.6-35B-A3B-FP8",
+  "mode": "vllm_plus_expertflow_plugin_zero_fork",
+  "hot_slots_per_layer": 56,
+  "load_s": 229.24,
+  "service_30_users_5k": {
+    "num_users": 30,
+    "prompt_tokens_total": 163730,
+    "generated_tokens_total": 1920,
+    "elapsed_s": 286.743,
+    "agg_gen_tok_s": 6.7,
+    "total_tok_s": 577.7,
+    "sample_output": "<think>\n\n</think>\n\n*   **Classifies Expert Residency**: It iterates through a list of `active_experts` and categorizes each expert as a \"hit\" (if its slot index in `slot_map` is non-negative) or a \"mi"
+  },
+  "agent_50k": {
+    "prompt_tokens": 55292,
+    "generated_tokens": 64,
+    "elapsed_s": 90.876,
+    "gen_tok_s": 0.7,
+    "sample_output": "<think>\n\n</think>\n\n*   **Expert Residency Classification**: The function iterates through a list of `active_experts` and categorizes each expert as either a \"hit\" (residency index $\\ge 0$) or a \"miss\""
+  }
+}

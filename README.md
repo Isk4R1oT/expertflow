@@ -1,8 +1,8 @@
 # ExpertFlow
 
-**Zero-training, strictly lossless (`0.00%` quality degradation) MoE inference acceleration** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B-FP8`, `openai/gpt-oss-20b`, `NVIDIA-Nemotron-3-Nano-30B-A3B-FP8`, `Qwen3-235B-A22B`) on a single 24GB GPU.
+**Zero-training, strictly lossless (`0.00%` quality degradation) MoE inference acceleration** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B` BF16/FP8, `openai/gpt-oss-20b`, `NVIDIA-Nemotron-3-Nano-30B-A3B-FP8`, `Qwen3-235B-A22B`) — shipping as a **zero-fork `vLLM 0.34.0` plugin (`VLLM_PLUGINS=expertflow`)** delivering **`3.41×` pure decode speedup (`27.64 → 94.23 tok/s`)** and **`3.50×` single-user speedup (`3.35 → 11.72 tok/s`)** on a single `NVIDIA A100-40GB`.
 
-![ExpertFlow vs Standard HF Layer Offload on 1x NVIDIA L4](figures/demo_side_by_side.svg)
+![Live Zero-Fork vLLM 0.34.0 Speedup on 1x NVIDIA A100-40GB (3.41x Pure / 3.50x +MTP)](figures/fig5_a100_vllm_live_341x.png)
 
 ## Why ExpertFlow?
 
@@ -18,7 +18,24 @@ Modern Sparse MoE models have **128–256 fine-grained experts per layer** (`30�
 
 ## Real Hardware Benchmarks
 
-### 1. Cross-Architecture Zero-Training Lookahead (ALL Layers, 0 Training Steps)
+### 1. Live Zero-Fork `vLLM 0.34.0` Plugin (`NVIDIA A100-SXM4-40GB`, `Qwen/Qwen3.6-35B-A3B` Full BF16, 70 GiB)
+Sources: [`day8_a100_qwen36_bf16_baseline.json`](results/day8_a100_qwen36_bf16_baseline.json), [`day8_a100_qwen36_bf16_expertflow_h120_mtp0.json`](results/day8_a100_qwen36_bf16_expertflow_h120_mtp0.json), [`day8_a100_qwen36_bf16_expertflow_h112_mtp3.json`](results/day8_a100_qwen36_bf16_expertflow_h112_mtp3.json)
+
+Running unmodified **April 2026 `Qwen/Qwen3.6-35B-A3B` (Full BF16, 70 GiB, 40L × 256E)** on **1× `NVIDIA A100-SXM4-40GB`** via `EXPERTFLOW_ENABLE=1 VLLM_PLUGINS=expertflow` (Split Hot/Cold VRAM cache + expert-only UVA offload, `0` vLLM core edits):
+
+| Configuration (`vLLM 0.34.0`, 1× A100-40GB) | `c=1` Decode (`256` tok) | `c=1` Speedup | `c=30` Service (`7,680` tok) | `c=30` Speedup | Cost (`$/1M tok` @ `$1.50/hr`) | Output Exact Match |
+|---|---:|---:|---:|---:|---:|:---:|
+| Stock `vLLM 0.34.0` (`--cpu-offload-gb 42`) | 3.35 tok/s (`76.5s`) | 1.00× | 27.64 tok/s (`277.8s`) | 1.00× | \$15.08 | Reference |
+| **ExpertFlow (`hot=120`, Pure, No MTP)** | **8.57 tok/s** (`29.9s`) | **2.56×** | **94.23 tok/s** (`81.5s`) | **3.41×** | **\$4.42 (`3.41×` cheaper)** | **100.0% char-for-char** |
+| **ExpertFlow (`hot=112`) + Native `MTP k=3`** | **11.72 tok/s** (`21.8s`) | **3.50×** | **74.87 tok/s** (`102.6s`) | **2.71×** | **\$5.57 (`2.71×` cheaper)** | Lossless (native MTP) |
+
+- **Live Zero-Fork `vLLM 0.34.0` on `NVIDIA L4` (22 GiB, `Qwen/Qwen3.6-35B-A3B-FP8`)** ([`day6`](results/day6_vllm_expertflow.json), [`day7`](results/day7_vllm_decode_expertflow_split.json), [`day7_mtp`](results/day7_vllm_expertflow_mtp.json)):
+  - Server startup: **`2.17×` faster** (`482.0s → 222.5s`)
+  - 30 users × 5.5K context (`163.7K` prompt): **`1.56×`** (`4.28 → 6.70 gen tok/s`) | 55.3K deep agent: **`1.66×`** (`0.42 → 0.70 gen tok/s`)
+  - Pure decode `c=30` (`7,680` tok): **`1.40×`** (`46.19 → 64.55 tok/s`, `\$4.21 → \$3.01 / 1M tok`) | `c=1` (+ MTP `k=3`): **`1.82×`** (`6.33 → 11.50 tok/s`).
+  - **Why A100 achieves `3.41×` vs L4 `1.40×`:** A100-40GB has a **`126×`** HBM2e-to-PCIe bandwidth ratio (`1,555 GB/s` vs `12.3 GB/s`) and caches `120/256` (`47%`) experts in VRAM (`~92%` Zipf hit rate), whereas L4 has a `24×` ratio (`300 GB/s` vs `12.3 GB/s`) and only 22 GiB VRAM (`~25–30%` experts cached).
+
+### 2. Cross-Architecture Zero-Training Lookahead (ALL Layers, 0 Training Steps)
 Sources: [`results/day2_full_40L_results.json`](results/day2_full_40L_results.json) & [`results/day4_cross_arch_results.json`](results/day4_cross_arch_results.json)
 
 | Model (2025–2026 Frontier MoE) | Layers Evaluated | Experts (`top-k`) | `h_mid` (`@k`) | **`RMSNorm(h_mid)` (`@k`)** | **`@2k`** | **`@3k`** |
@@ -29,7 +46,7 @@ Sources: [`results/day2_full_40L_results.json`](results/day2_full_40L_results.js
 - **2-layer lookahead (`l → l+2`) on `Qwen3.6-35B-A3B-FP8` (`A100-40GB`)**: **`85.02%` @16**, **`89.98%` @24** ([`day1_probe_results.json`](results/day1_probe_results.json)).
 - **Measured PCIe vs CPU-Tail Roofline (`11.49 GB/s` pinned H2D)**: For `Qwen3.6 FP8` (`3.0 MiB/expert`), `m=1` token CPU-Tail (`0.0943 ms`) is **`3.06×` faster** than PCIe H2D + GPU (`0.2884 ms`), with crossover $\tau^* \in (16, 32)$.
 
-### 2. End-to-End `ExpertFlow v4` (Fused Triton + Lookahead + CPU-Tail + MTP, `NVIDIA L4`)
+### 3. End-to-End `ExpertFlow v4` (Fused Triton + Lookahead + CPU-Tail + MTP, `NVIDIA L4`)
 Source: [`results/day4_e2e_v4_results.json`](results/day4_e2e_v4_results.json) (20% VRAM = 6 GiB pool for 40L × 256E `Qwen3.6`)
 
 | Workload | Reactive Offload | ExpertFlow v3 | **ExpertFlow v4 (Triton)** | Speedup vs Reactive | PCIe (`v4`) |
@@ -40,12 +57,12 @@ Source: [`results/day4_e2e_v4_results.json`](results/day4_e2e_v4_results.json) (
 | `c = 32` | 9.3 tok/s | 43.5 tok/s | **43.4 tok/s** | **4.67×** | `19.5 MiB/step` |
 | **`c = 16 + MTP (k=4, α=0.80)`** | 7.3 tok/s | — | **43.4 tok/s** | **5.95×** | `43.5 MiB/step` |
 
-### 3. Agentic Long-Context KV Ramp (`4K → 256K → 32K`, `c = 8`, 16 GiB Unified Pool, `NVIDIA L4`)
+### 4. Agentic Long-Context KV Ramp (`4K → 256K → 32K`, `c = 8`, 16 GiB Unified Pool, `NVIDIA L4`)
 - `static_50_50`: `30.7–32.2 tok/s` → **`OOM_PREEMPTED (0.0 tok/s)` at `256K`**.
 - `static_overreserve_kv`: survives `256K` (`29.12 tok/s`), throttled to `28.56–28.89 tok/s` everywhere.
 - **`expertflow_elastic`**: **`40.31 tok/s`** at `4K` (`+40%`) → **`30.24 tok/s`** at `256K` (**`0 OOM`**) → **`38.62 tok/s`** after KV release.
 
-### 4. Fused Triton `Slot-Indexed MoE FFN` + `FULL CUDA Graph` + `MTP` (`NVIDIA L4`)
+### 5. Fused Triton `Slot-Indexed MoE FFN` + `FULL CUDA Graph` + `MTP` (`NVIDIA L4`)
 Source: [`results/day3_triton_mtp_results.json`](results/day3_triton_mtp_results.json)
 
 | Batch (`M`) | Python Expert Loop | Triton Eager | **Triton + FULL CUDA Graph** | Speedup | `max_abs_err` (BF16) |
@@ -59,7 +76,7 @@ Source: [`results/day3_triton_mtp_results.json`](results/day3_triton_mtp_results
 - **Native SM89/SM90 FP8 (`e4m3fn`) Triton Kernel ([`day5_fp8_triton_results.json`](results/day5_fp8_triton_results.json))**: Adds **`1.80×`** (`M=4`, `0.337 ms` vs `0.606 ms`) and **`1.76×`** (`M=8`, `0.622 ms` vs `1.091 ms`) extra speedup over BF16 Triton while **halving VRAM footprint (`2.0×`)** — **`0` CUDA-graph recaptures**, `max_abs_err = 0.00049`.
 - **MTP Speculative Decoding (`k = 4`, `α = 0.80`)**: Adds **`+28.4%`** throughput on top of `ExpertFlow v3` (`33.5 → 43.0 tok/s` at `c = 16`).
 
-### 5. Live End-to-End Text Generation (`Qwen/Qwen3.6-35B-A3B-FP8` on 1× NVIDIA L4 22.03 GiB)
+### 6. Live End-to-End HF Generation (`Qwen/Qwen3.6-35B-A3B-FP8` on 1× NVIDIA L4 22.03 GiB)
 Source: [`results/day5_live_qwen36_results.json`](results/day5_live_qwen36_results.json)
 - **`HF device_map="auto"` (`max_memory=14GiB`)**: Crashes with `torch.OutOfMemoryError` inside `accelerate._onload_weights(layer.mlp.experts)` while attempting to copy an entire 256-expert layer (`768 MiB`) to VRAM.
 - **`expertflow generate Qwen/Qwen3.6-35B-A3B-FP8 --vram-cache-gib 11.0`**: Streams coherent live tokens with **`71.41%`** VRAM expert hit rate (`3,921` VRAM hits + `518` live Zero-Training Lookahead prefetch hits on cold 16-token run) and **`382.76 MiB/tok`** PCIe traffic (`0.00%` quality loss — invokes native `FP8Experts.linear` unchanged).
@@ -89,14 +106,17 @@ pytest -v
 - **Preprint (LaTeX + compiled PDF):** [`paper/main.pdf`](paper/main.pdf) | [`paper/main.tex`](paper/main.tex)
 - **`vLLM` Maintainer Proposal (`#66368`, `#54593`, `#61150`):** [`docs/vllm_rfc_proposal.md`](docs/vllm_rfc_proposal.md)
 
-### vLLM Plugin Integration
-`expertflow` registers a `vllm.general_plugins` entry point (`expertflow = "expertflow.vllm_plugin:register"`):
+### Zero-Fork `vLLM 0.34.0` Plugin Integration
+`expertflow` registers a `vllm.general_plugins` entry point (`expertflow = "expertflow.vllm_plugin:register"`). Zero patches to `vLLM` source code are required:
 
 ```bash
+export EXPERTFLOW_ENABLE=1
 export VLLM_PLUGINS=expertflow
-export EXPERTFLOW_TOTAL_SUPERBLOCKS=6144
-export EXPERTFLOW_PCIE_GB_S=12.0
+export EXPERTFLOW_HOT_SLOTS=120        # Auto-clamped safely via torch.cuda.mem_get_info
+export EXPERTFLOW_VRAM_RESERVE_GIB=2.0 # OOM-proof headroom guard
 ```
+
+Run `python scripts/tco_analysis.py` to reproduce the `$/1M tokens` TCO table from raw GPU JSON logs.
 
 ---
 
@@ -129,7 +149,8 @@ Prior 2024–2026 MoE serving papers and RFCs introduced individual pieces of th
 ## Scope & Reproducibility
 
 - **Full-model weight probes** (`day1_probe_results.json`, `day2_full_40L_results.json`, `day4_cross_arch_results.json`) were measured directly on unmodified Hugging Face weights of `Qwen/Qwen3.6-35B-A3B-FP8` (all 40/40 MoE layers) and `openai/gpt-oss-20b` (all 24/24 MoE layers) on NVIDIA A100-SXM4-40GB and NVIDIA L4 (SM89).
-- **End-to-end runtime benchmarks** (`day2_agentic_results_v3.json`, `day3_triton_mtp_results.json`, `day4_e2e_v4_results.json`) execute real VRAM super-block slabs, real pinned H2D DMA on `prefetch_stream`, real fused Triton kernels + `FULL CUDA Graph` capture, and real CPU-Tail worker threads driven by Zipf routing traces matching `Qwen3.6-35B-A3B-FP8` geometry (`40L × 256E`). Full end-to-end `vLLM` model-runner execution is planned for `v0.2.0`.
+- **Live zero-fork `vLLM 0.34.0` benchmarks** (`day6_vllm_*.json`, `day7_vllm_*.json`, `day8_a100_qwen36_bf16_*.json`) run unmodified `vLLM 0.34.0` with `EXPERTFLOW_ENABLE=1 VLLM_PLUGINS=expertflow` on `NVIDIA A100-SXM4-40GB` and `NVIDIA L4` serving `Qwen/Qwen3.6-35B-A3B` (BF16 and FP8), with 100.0% character-for-character greedy token parity verified against stock `vLLM`.
+- **Standalone runtime benchmarks** (`day2_agentic_results_v3.json`, `day3_triton_mtp_results.json`, `day4_e2e_v4_results.json`, `day5_fp8_triton_results.json`) execute real VRAM super-block slabs, real pinned H2D DMA on `prefetch_stream`, real fused Triton kernels (BF16 + native FP8) + `FULL CUDA Graph` capture, and real CPU-Tail worker threads matching `Qwen3.6-35B-A3B` geometry (`40L × 256E`).
 
 ## License
 Apache-2.0 — Copyright 2026 Igor Afonin.

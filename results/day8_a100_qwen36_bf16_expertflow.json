@@ -1,0 +1,20 @@
+{
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mode": "expertflow",
+  "vllm_version": "0.34.0",
+  "model": "Qwen/Qwen3.6-35B-A3B",
+  "load_s": 2391.84,
+  "c1_decode_256": {
+    "tokens": 256,
+    "elapsed_s": 33.58,
+    "decode_tok_s": 7.62,
+    "sample": "- PagedAttention: KV cache management, page table, page size, and how it reduces memory fragmentation.\n- Continuous batching: request scheduling, token-level scheduling, and how it"
+  },
+  "c30_service_256": {
+    "num_users": 30,
+    "tokens": 7680,
+    "elapsed_s": 121.53,
+    "agg_decode_tok_s": 63.2,
+    "per_user_tok_s": 2.11
+  }
+}

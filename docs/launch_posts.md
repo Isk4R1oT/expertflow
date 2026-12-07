@@ -1,41 +1,46 @@
-# Launch Copy — ExpertFlow (`v0.2.0`)
+# Launch Copy — ExpertFlow (`v0.3.0`)
 
 ## 1. Show HN
-**Title:** `Show HN: ExpertFlow – Zero-training, lossless MoE offloading with 2,768× less PCIe traffic`
+**Title:** `Show HN: ExpertFlow – 3.41× faster zero-fork vLLM plugin for 2026 MoE offloading (0% quality loss)`
 
 **Body:**
 Hi HN,
 
-I built **ExpertFlow** (Apache-2.0) to serve 2025–2026 Sparse MoE models (`Qwen3.6-35B-A3B-FP8`, `openai/gpt-oss-20b`, `Nemotron-3-Nano`) on a single 24GB GPU without touching model weights, training auxiliary predictors, or losing quality (`0.00%` degradation — exact greedy token match).
+I built **ExpertFlow** (Apache-2.0) — a **zero-fork `vLLM 0.34.0` plugin (`EXPERTFLOW_ENABLE=1 VLLM_PLUGINS=expertflow`)** and lossless MoE offloading stack for 2025–2026 Sparse MoE models (`Qwen3.6-35B-A3B` BF16/FP8, `openai/gpt-oss-20b`, `Nemotron-3-Nano`) on a single GPU, with zero auxiliary predictor training and **`0.00%` quality degradation** (`100.0%` character-for-character greedy token parity).
 
-The surprising engineering finding while building it: **naive next-layer lookahead prefetching actually makes batched MoE decode slower.** At concurrency `c = 4..32`, prefetching every predicted expert floods PCIe (`1,762+ MiB/step`) with cold 1-token experts that are `3×` cheaper to compute directly on CPU in pinned RAM (`0.094 ms` CPU vs `0.288 ms` PCIe+GPU for a 3 MiB FP8 expert).
+**Live Zero-Fork `vLLM 0.34.0` Results on 1× `NVIDIA A100-40GB` (`Qwen/Qwen3.6-35B-A3B`, Full BF16, 70 GiB, 40L × 256E):**
+- `c=30` multi-user decode (`7,680` tokens): **`27.64 → 94.23 tok/s` (`3.41×` PURE, no MTP!)** — cutting serving cost from **`$15.08 → $4.42 / 1M tokens`** (`@ $1.50/hr`).
+- `c=1` single-user decode (`256` tokens): **`3.35 → 8.57 tok/s` (`2.56×` PURE, exact char-for-char match)** and **`11.72 tok/s` (`3.50×`)** with native `Qwen3.6` `MTP k=3`.
+- Also verified live on 1× `NVIDIA L4` (22 GiB, `Qwen3.6-35B-A3B-FP8`): **`2.17×`** faster startup (`482s → 222s`), **`1.40×`** pure decode at `c=30`, **`1.82×`** at `c=1` + MTP.
+
+The surprising engineering finding while building it: **naive next-layer lookahead prefetching actually makes batched MoE decode slower** (verified both in our standalone runtime and live inside `vLLM 0.34.0`, where unfiltered 24-slot staging dropped L4 `c=30` from `64.55 → 49.06 tok/s`). Splitting hot VRAM experts from cold UVA/CPU-Tail misses eliminates PCIe thrashing while keeping `vLLM`'s native kernels fast.
 
 ExpertFlow combines four pieces in one CUDA-graph-safe stack:
-1. **Zero-Training `RMSNorm^(l+1)` Lookahead:** Projects `RMSNorm^(l+1)(h_mid) @ W_gate^(l+1)^T` (`<15 µs`, 0 training steps). Verified across all layers of `Qwen/Qwen3.6-35B-A3B-FP8` (**40/40L: 96.74% @24**) and `openai/gpt-oss-20b` (**24/24L: 99.20% @12**, where exact `RMSNorm` alone adds `+24.35 pp`).
-2. **Warm-Fill + Roofline-Filtered Prefetch + Async `CPU-Tail`:** Warms free VRAM slots first; once full, skips PCIe for cold low-token misses (`cpu_ms < pcie_ms`) and computes them on CPU threads while GPU runs hot experts (`2,768×` less PCIe traffic, up to `5.70×` throughput on L4, `5.95×` with MTP `k=4`).
-3. **Unified Elastic VRAM Pool (`KV ↔ Experts`):** Single pre-allocated super-block slab indexed via a fixed-address `slot_map[L, E]`. Survives `4K → 256K` agentic KV ramps with `0 OOM` while static 50/50 splits OOM at 256K.
-4. **Fused Triton `Slot-Indexed MoE FFN` (BF16 & Native FP8 `e4m3fn`):** Reads `slot_map` directly on GPU inside `FULL CUDA Graph` (`22.8×` vs Python expert loop, `1.8×` extra speedup + `2×` VRAM savings in native FP8, **0 CUDA-graph recaptures** on live eviction/relocation).
+1. **Zero-Fork `vLLM 0.34.0` Split Hot/Cold Plugin:** Offloads only MoE expert weights (`w13_weight`, `w2_weight`) to pinned UVA, executes hot `(token, expert)` pairs in VRAM HBM without full-batch fallback, and auto-clamps cache slots via `torch.cuda.mem_get_info` (`0` OOM).
+2. **Zero-Training `RMSNorm^(l+1)` Lookahead:** Projects `RMSNorm^(l+1)(h_mid) @ W_gate^(l+1)^T` (`<15 µs`, 0 training steps). Verified across all layers of `Qwen/Qwen3.6-35B-A3B-FP8` (**40/40L: 96.74% @24**) and `openai/gpt-oss-20b` (**24/24L: 99.20% @12**, where exact `RMSNorm` alone adds `+24.35 pp`).
+3. **Roofline-Filtered `CPU-Tail` + Unified Elastic Pool (`KV ↔ Experts`):** Cuts PCIe traffic up to **`2,768×`**, hits **`5.70×` (`5.95×` +MTP)** on L4, and survives `4K → 256K` agentic KV ramps with **`0 OOM`**.
+4. **Fused Triton `Slot-Indexed MoE FFN` (BF16 & Native FP8 `e4m3fn`):** Reads fixed-address `slot_map[L, E]` directly on GPU inside `FULL CUDA Graph` (`22.8×` vs Python loop, `1.8×` extra speedup in FP8, **0 CUDA-graph recaptures** on live eviction/relocation).
 
-Repo (all raw A100/L4 JSON benchmarks, Triton kernels, CLI, and `vLLM` plugin entry point):
+Repo (all raw A100/L4 JSON benchmarks, Triton kernels, CLI, TCO script, and zero-fork `vLLM` plugin):
 https://github.com/Isk4R1oT/expertflow
 
-Happy to answer questions on the roofline crossover, Triton FP8 slot indirection, or vLLM integration!
+Happy to answer questions on Split Hot/Cold inside `vLLM`, the A100 vs L4 roofline, or Triton FP8 slot indirection!
 
 ---
 
 ## 2. Reddit (`r/LocalLLaMA`)
-**Title:** `I built ExpertFlow: zero-training, 100% lossless MoE offloading (Qwen3.6-35B-A3B-FP8 & GPT-OSS-20B on 1x24GB GPU, 2,768x less PCIe, 0 CUDA-graph recaptures)`
+**Title:** `I built ExpertFlow v0.3.0: zero-fork vLLM plugin giving 3.41x pure (3.50x +MTP) lossless speedup on Qwen3.6-35B-A3B BF16 on 1x A100-40GB ($15.08 -> $4.42 / 1M tok)`
 
 **Key points to include:**
-- One command to run: `pip install -e . && expertflow generate Qwen/Qwen3.6-35B-A3B-FP8`
-- Side-by-side live generation output (`100%` exact greedy token match vs HF `device_map="auto"`, plus live speedup)
-- Link to `fig1..fig4` and GitHub `v0.2.0` release.
+- Zero-fork `vLLM 0.34.0` activation: `EXPERTFLOW_ENABLE=1 VLLM_PLUGINS=expertflow`
+- Live A100-40GB table (`27.64 → 94.23 tok/s` pure at `c=30`, `3.35 → 8.57 / 11.72 tok/s` at `c=1`, `100.0%` exact char-for-char match)
+- Attach `fig5_a100_vllm_live_341x.png` and link to GitHub `v0.3.0` release.
 
 ---
 
 ## 3. X / Twitter Thread (5 Posts)
-1. **Hook:** Naive MoE prefetching makes batched LLM serving SLOWER. Why? Prefetching cold 1-token experts floods PCIe (`5.2 GB/step`) when computing them on CPU in pinned RAM is `3×` faster. Meet **ExpertFlow** (Apache-2.0): zero-training, `0.00%` quality loss, up to `5.95×` faster MoE inference on 1 GPU. 🧵
-2. **Lookahead:** Without training a single predictor MLP, projecting `RMSNorm^(l+1)(h_mid) @ W_gate^(l+1)^T` hits **`96.74%` @24 across ALL 40/40 layers of `Qwen3.6-35B-A3B-FP8`** (256 experts) and **`99.20%` @12 across ALL 24/24 layers of `openai/gpt-oss-20b`**. Exact `RMSNorm` alone adds `+24.35 pp`. [attach `fig1`]
-3. **Roofline + CPU-Tail:** Warm free VRAM slots first, then gate prefetch + misses by hardware roofline (`cpu_ms < pcie_ms`). Result on NVIDIA L4 (`40L × 256E`, 20% VRAM pool): PCIe drops **`2,768×`** (`5,260 → 1.9 MiB/step`), throughput jumps **`5.70×`** (`5.95×` with MTP `k=4`). [attach `fig2`]
-4. **CUDA-Graph-Safe Unified Pool + Native FP8 Triton:** KV cache and experts share one VRAM slab via fixed-address `slot_map[L, E]`. Fused Triton `e4m3fn` kernel runs **`22.8×`** faster than Python loops (`1.8×` faster in FP8 vs BF16), **`0` CUDA-graph recaptures** on live eviction, and **`0 OOM`** at 256K context. [attach `fig3`, `fig4`]
-5. **CTA:** Everything is open-source (Apache-2.0), reproducible, with CLI (`expertflow doctor`, `expertflow profile`, `expertflow generate`) and `vLLM` plugin entry point: https://github.com/Isk4R1oT/expertflow
+1. **Hook:** Running 70 GB `Qwen3.6-35B-A3B` (Full BF16, April 2026) on 1× `A100-40GB` in stock `vLLM 0.34.0`: `27.6 tok/s` (`$15.08/1M tok`). With **ExpertFlow v0.3.0** (`VLLM_PLUGINS=expertflow`, zero vLLM fork, 0% quality loss): **`94.2 tok/s` (`3.41×` PURE)** and **`$4.42/1M tok`** (`3.50×` at `c=1` with MTP). 🧵 [attach `fig5_a100_vllm_live_341x.png`]
+2. **Why stock `--cpu-offload-gb` stalls:** Stock `vLLM` offloads whole layers in declaration order, forcing hot attention/routers over PCIe. ExpertFlow offloads *only* MoE experts to pinned UVA and splits every batch into Hot (VRAM HBM) + Cold (flattened UVA) with `0` full-batch fallback.
+3. **Surprising finding:** Unfiltered next-layer prefetching actually makes batched MoE decode *slower* — both in our standalone runtime and live inside `vLLM 0.34.0` (`64.55 → 49.06 tok/s` on L4). Gating cold misses by hardware roofline cuts PCIe **`2,768×`**.
+4. **Zero-Training Lookahead + Native FP8 Triton:** `RMSNorm^(l+1)(h_mid) @ W_gate^(l+1)^T` hits **`96.74%` @24** across 40/40L of `Qwen3.6` and **`99.20%` @12** across 24/24L of `gpt-oss-20b`. Fused Triton `e4m3fn` kernel hits **`22.8×`** with **`0` CUDA-graph recaptures** on live eviction.
+5. **CTA:** Apache-2.0, zero-fork `vLLM` plugin, CLI (`expertflow doctor`, `profile`, `generate`), paper, and raw A100/L4 JSON logs: https://github.com/Isk4R1oT/expertflow

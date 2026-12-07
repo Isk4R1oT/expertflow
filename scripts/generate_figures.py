@@ -149,9 +149,60 @@ def fig4_triton_cuda_graph() -> None:
     plt.close(fig)
 
 
+def fig5_a100_vllm_live() -> None:
+    base = json.loads((RES / "day8_a100_qwen36_bf16_baseline.json").read_text())
+    h120 = json.loads((RES / "day8_a100_qwen36_bf16_expertflow_h120_mtp0.json").read_text())
+    mtp3 = json.loads((RES / "day8_a100_qwen36_bf16_expertflow_h112_mtp3.json").read_text())
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.4, 4.3))
+
+    # Left: c=30 service (7,680 tokens)
+    labels_30 = ["Stock vLLM\n0.34.0", "vLLM + ExpertFlow\n(Split Hot/Cold, pure)", "vLLM + ExpertFlow\n(+ MTP k=3)"]
+    vals_30 = [
+        base["c30_service_256"]["agg_decode_tok_s"],
+        h120["c30_service_256"]["agg_decode_tok_s"],
+        mtp3["c30_service_256"]["agg_decode_tok_s"],
+    ]
+    colors_30 = ["#94a3b8", "#2563eb", "#0ea5e9"]
+    bars1 = ax1.bar(labels_30, vals_30, color=colors_30, width=0.55)
+    for b, v in zip(bars1, vals_30):
+        mult = v / vals_30[0]
+        lbl = f"{v:.1f} tok/s\n({mult:.2f}×)" if mult > 1.05 else f"{v:.1f} tok/s"
+        ax1.text(b.get_x() + b.get_width() / 2, v + 2.0, lbl, ha="center", va="bottom", fontweight="bold", fontsize=9.5)
+    ax1.set_title("Multi-Tenant Service (c=30, 7,680 toks)")
+    ax1.set_ylabel("Aggregate Decode Throughput (tok/s)")
+    ax1.set_ylim(0, max(vals_30) * 1.24)
+
+    # Right: c=1 interactive (256 tokens)
+    labels_1 = ["Stock vLLM\n0.34.0", "vLLM + ExpertFlow\n(Split Hot/Cold, pure)", "vLLM + ExpertFlow\n(+ MTP k=3)"]
+    vals_1 = [
+        base["c1_decode_256"]["decode_tok_s"],
+        h120["c1_decode_256"]["decode_tok_s"],
+        mtp3["c1_decode_256"]["decode_tok_s"],
+    ]
+    bars2 = ax2.bar(labels_1, vals_1, color=colors_30, width=0.55)
+    for b, v in zip(bars2, vals_1):
+        mult = v / vals_1[0]
+        lbl = f"{v:.2f} tok/s\n({mult:.2f}×)" if mult > 1.05 else f"{v:.2f} tok/s"
+        ax2.text(b.get_x() + b.get_width() / 2, v + 0.3, lbl, ha="center", va="bottom", fontweight="bold", fontsize=9.5)
+    ax2.set_title("Interactive Single User (c=1, 256 toks)")
+    ax2.set_ylabel("Decode Throughput (tok/s)")
+    ax2.set_ylim(0, max(vals_1) * 1.26)
+
+    fig.suptitle(
+        "Live Zero-Fork vLLM 0.34.0 on 1× NVIDIA A100-40GB — Qwen/Qwen3.6-35B-A3B (2026 BF16, 70 GiB, 0.00% Loss)",
+        fontsize=11.5,
+        fontweight="bold",
+    )
+    fig.tight_layout()
+    fig.savefig(OUT / "fig5_a100_vllm_live_341x.png")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     fig1_lookahead()
     fig2_batch_scaling_v4()
     fig3_elastic_kv_ramp()
     fig4_triton_cuda_graph()
-    print("Generated 4 figures in", OUT)
+    fig5_a100_vllm_live()
+    print("Generated 5 figures in", OUT)

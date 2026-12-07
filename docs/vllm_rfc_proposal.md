@@ -22,11 +22,16 @@ This proposal directly addresses three open MoE offloading blockers in `vLLM`:
      - `Qwen/Qwen3.6-35B-A3B-FP8` (**40/40 layers**, 256 experts, top-8): **`80.88% @8 / 91.13% @12 / 94.33% @16 / 96.74% @24`**.
      - `openai/gpt-oss-20b` (**24/24 layers**, 32 experts, top-4): **`87.08% @4 / 98.02% @8 / 99.20% @12`** (`+24.35 pp` gain from exact `RMSNorm^(l+1)`).
 
-3. **Warm-Fill + Roofline-Filtered Prefetch + Async `CPU-Tail` (`#54593`):**
-   - **Empirical pitfall:** Naive lookahead prefetching *degrades* batched decode (`c = 4..32`) by saturating PCIe (`1,762+ MiB/step`) with cold 1-token experts.
-   - **Fix:** Warm free VRAM slots first (`has_free_expert_capacity()`). Once full, gate both prefetch and sync misses by the hardware roofline crossover $\tau^*$ (`cpu_ms < pcie_ms`, e.g., `0.094 ms` vs `0.288 ms` for `m=1` on `3.0 MiB` FP8 experts at `11.5–12.3 GB/s` PCIe). Cold low-token tails execute asynchronously on CPU threads directly in pinned Host RAM.
-   - **Measured impact (NVIDIA L4, 20% VRAM pool, `40L × 256E`):** Up to **`5.70×`** throughput (`5.95×` with MTP `k=4`), up to **`2,768×`** PCIe traffic reduction (`1.9` vs `5,260 MiB/step`), and **`0 OOM`** across `4K → 256K → 32K` agentic KV ramps (`+40%` at 4K).
+3. **Split Hot/Cold VRAM Cache + Expert-Only UVA Offload (`#54593`, `#66368` — Live in Zero-Fork `vLLM 0.34.0`):**
+   - **Empirical pitfall:** Naive lookahead prefetching *degrades* batched decode (`c = 4..32`) by saturating PCIe (`1,762+ MiB/step`) with cold 1-token experts; similarly, falling back an entire batch to UVA whenever `len(unique_experts) > hot_slots` disables the hot cache at `c = 30`.
+   - **Fix:** Offload *only* MoE expert weights (`w13_weight`, `w2_weight`) to pinned UVA while keeping attention, norms, routers, and shared experts in VRAM. During `forward_modular`, split `(token, expert)` assignments into **Hot** (executed in VRAM HBM via `vLLM`'s native `quant_method.apply()`) and **Cold** (flattened `[N_cold, 1]` on UVA — never falling back hot tokens), with dynamic `torch.cuda.mem_get_info` headroom guarding against OOM.
+   - **Live Zero-Fork `vLLM 0.34.0` Proof (`EXPERTFLOW_ENABLE=1 VLLM_PLUGINS=expertflow`, `0` vLLM core edits):**
+     - **1× `NVIDIA A100-SXM4-40GB`, `Qwen/Qwen3.6-35B-A3B` (Full BF16, 70 GiB, 40L × 256E):**
+       - `c = 30` (`7,680` tokens): **`27.64 → 94.23 tok/s` (`3.41×` PURE, no MTP!)**, cutting inference cost from **`$15.08 → $4.42 / 1M tokens`** (`@ $1.50/hr`).
+       - `c = 1` (`256` tokens): **`3.35 → 8.57 tok/s` (`2.56×` PURE, `100.0%` character-for-character identical output)** and **`11.72 tok/s` (`3.50×`)** with native `Qwen3.6` `MTP k=3`.
+     - **1× `NVIDIA L4` (22 GiB), `Qwen/Qwen3.6-35B-A3B-FP8`:** **`2.17×`** faster server startup (`482s → 222s`), **`1.56×–1.66×`** on 163.7K / 55.3K long-context workloads, **`1.40×`** pure decode at `c=30` (`46.19 → 64.55 tok/s`), **`1.82×`** at `c=1` + MTP (`6.33 → 11.50 tok/s`).
+   - **Standalone Roofline `CPU-Tail` + Elastic Pool (`NVIDIA L4`, 20% VRAM pool, `40L × 256E`):** Up to **`5.70×`** throughput (`5.95×` with MTP `k=4`), up to **`2,768×`** PCIe traffic reduction (`1.9` vs `5,260 MiB/step`), and **`0 OOM`** across `4K → 256K → 32K` agentic KV ramps (`+40%` at 4K).
 
 ## Open-Source Reference Implementation & Reproducibility
-- Repository (Apache-2.0, `vllm.general_plugins` entry point, Triton BF16 + native FP8 kernels, unit tests, raw A100/L4 JSON benchmarks): https://github.com/Isk4R1oT/expertflow
-- Happy to open a scoped PR adapting `UnifiedElasticPool` + `slot_map` + Roofline-Filtered `CPU-Tail` to vLLM's `v1` MoE runner if maintainers are aligned on the interface!
+- Repository (`v0.3.0`, Apache-2.0, zero-fork `vllm.general_plugins` entry point, Triton BF16 + native FP8 kernels, unit tests, raw A100/L4 JSON benchmarks, TCO script): https://github.com/Isk4R1oT/expertflow
+- Happy to open a scoped PR adapting Split Hot/Cold expert-only UVA offload + `UnifiedElasticPool` + `slot_map` to vLLM's `v1` MoE runner if maintainers are aligned on the interface!
