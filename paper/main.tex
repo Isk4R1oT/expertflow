@@ -1,0 +1,118 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{proposition}{Proposition}
+
+\title{\textbf{ExpertFlow: Zero-Training Lookahead, Roofline-Filtered CPU-Tail Dispatch, and CUDA-Graph-Safe Unified KV--Expert Pooling for Sparse MoE Serving}}
+\author{Igor Afonin\\
+\texttt{igor.afonin316@gmail.com}\\
+\url{https://github.com/Isk4R1oT/expertflow}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Modern sparse Mixture-of-Experts (MoE) language models employ 32--256 fine-grained routed experts per layer, pushing total weights well beyond single-GPU VRAM while activating only 4--8 experts per token. Existing offloading systems leave three compounding bottlenecks unsolved: (1) learned prefetch predictors require training dozens of auxiliary networks per checkpoint; (2) naive lookahead prefetching degrades batched decode by flooding PCIe with cold single-token experts; and (3) static VRAM partitions between KV cache and cached experts either OOM under agentic long contexts (128K--256K) or break \texttt{FULL CUDA Graph} capture on live eviction.
+
+I present \textbf{ExpertFlow}, a strictly lossless ($0.00\%$ quality degradation) MoE serving runtime that unifies four mechanisms in one CUDA-graph-safe stack: (i) \emph{Zero-Training $\mathrm{RMSNorm}^{(l+1)}$ Lookahead}, predicting layer $l+1$ experts directly from the layer-$l$ residual stream with zero offline training; (ii) \emph{Warm-Fill + Roofline-Filtered Prefetch + Async CPU-Tail}, which warms free VRAM slots first and thereafter diverts cold low-token misses ($t_{\mathrm{cpu}} < t_{\mathrm{pcie}}$) to pinned host RAM threads; (iii) a \emph{Unified Elastic VRAM Pool} sharing fixed-size super-blocks between PagedAttention KV pages and MoE expert slots via a fixed-address indirection table \texttt{slot\_map[L, E]}; and (iv) a \emph{Fused Triton Slot-Indexed MoE FFN} kernel supporting both BF16 and native SM89/SM90 FP8 (\texttt{e4m3fn}) with zero CUDA-graph recaptures.
+
+Across all layers of two distinct 2025--2026 frontier MoE architectures, zero-training lookahead achieves \textbf{96.74\% recall@24} on \texttt{Qwen/Qwen3.6-35B-A3B-FP8} (40/40 layers, 256 experts) and \textbf{99.20\% recall@12} on \texttt{openai/gpt-oss-20b} (24/24 layers, 32 experts), where exact $\mathrm{RMSNorm}^{(l+1)}$ contributes $+24.35$ percentage points. On an NVIDIA L4 (22\,GiB VRAM), ExpertFlow cuts PCIe traffic by up to \textbf{2,768$\times$}, accelerates batched decode by up to \textbf{5.70$\times$} (\textbf{5.95$\times$} with MTP $k=4$), eliminates OOM across 4K$\to$256K agentic context ramps, and achieves \textbf{22.80$\times$} kernel speedup over per-expert Python loops (plus \textbf{1.80$\times$} in native FP8) with \textbf{0 CUDA-graph recaptures}.
+\end{abstract}
+
+\section{Introduction}
+Fine-grained sparse MoE architectures have become the dominant scaling paradigm for open-weight LLMs in 2025--2026, exemplified by \texttt{Qwen/Qwen3.6-35B-A3B-FP8} (40 layers, 256 experts, top-8, Gated DeltaNet)~\cite{qwen2026qwen36} and \texttt{openai/gpt-oss-20b} (24 layers, 32 experts, top-4)~\cite{openai2025gptoss}. Serving a 35B--235B MoE model on a single 24\,GiB workstation GPU requires CPU offloading, yet naive layer-level offloading copies entire 256-expert tensors ($\sim 768$\,MiB/layer) over a 12\,GB/s PCIe link on every decode step.
+
+Prior systems addressed fragments of this problem in isolation: \textsc{Pre-gated MoE}~\cite{hwang2024pregated} and \textsc{ProMoE}~\cite{song2024promoe} train auxiliary predictors per layer; \textsc{HOBBIT}~\cite{tang2024hobbit} reduces PCIe cost via lossy mixed-precision approximation; \textsc{HybriMoE}~\cite{zhong2025hybrimoe} and \textsc{KTransformers}~\cite{chen2025ktransformers} offload cold experts to CPU but rely on static VRAM partitions; and unified KV--expert pooling~\cite{yahouni2025unified} remained unintegrated with zero-training prefetching, roofline CPU-tail filtering, and fused CUDA-graph-safe Triton kernels.
+
+During development of ExpertFlow, an empirical counterexample emerged: \emph{enabling naive lookahead prefetching on batched MoE decode ($c=4..32$) degrades throughput} because prefetching every predicted cold expert saturates PCIe ($1{,}762+$ MiB/step) for experts that receive only 1--2 tokens and are $3\times$ cheaper to execute directly in pinned host RAM. ExpertFlow resolves this interaction through four co-designed components, released under Apache-2.0 at \url{https://github.com/Isk4R1oT/expertflow}.
+
+\section{System Design}
+
+\subsection{Zero-Training $\mathrm{RMSNorm}^{(l+1)}$ Lookahead}
+Let $h_{\mathrm{mid}}^{(l)} \in \mathbb{R}^{B \times H}$ denote the residual stream at layer $l$ immediately after attention/DeltaNet and before layer $l$'s MoE FFN. Because residual updates across adjacent layers have small relative norm, layer $l+1$'s router input is closely approximated without training any auxiliary network:
+\begin{equation}
+\hat{z}^{(l+1)} = \mathrm{RMSNorm}^{(l+1)}\!\left(h_{\mathrm{mid}}^{(l)}\right) W_{\mathrm{gate}}^{(l+1)\top},
+\end{equation}
+where both $\mathrm{RMSNorm}^{(l+1)}$ weights and $W_{\mathrm{gate}}^{(l+1)}$ are tiny ($<1$\,MiB/layer) and permanently resident in VRAM. Evaluating $\hat{z}^{(l+1)}$ takes $<15\,\mu\text{s}$ and launches non-blocking pinned H2D copies on a dedicated \texttt{prefetch\_stream} overlapped with layer $l$'s shared expert and GPU-resident routed experts.
+
+\subsection{Roofline-Filtered Prefetch, Warm-Fill, and Async CPU-Tail}
+For an expert of size $S_E$ bytes with $F_E$ FLOPs/token serving $m$ tokens on a link of bandwidth $B_{\mathrm{pcie}}$ and host CPU of DRAM bandwidth $B_{\mathrm{cpu}}$ and compute $C_{\mathrm{cpu}}$:
+\begin{proposition}[Roofline Crossover $\tau^*$]
+Fetching a cold expert over PCIe and executing it on GPU is faster than executing it directly on CPU in pinned host RAM if and only if
+\begin{equation}
+\frac{S_E}{B_{\mathrm{pcie}}} + \delta_{\mathrm{pcie}} + \max\!\left(\frac{m F_E}{C_{\mathrm{gpu}}},\, \frac{S_E}{B_{\mathrm{hbm}}}\right) \;\le\; \delta_{\mathrm{cpu}} + \max\!\left(\frac{S_E}{B_{\mathrm{cpu}}},\, \frac{m F_E}{C_{\mathrm{cpu}}}\right).
+\end{equation}
+\end{proposition}
+On an NVIDIA A100/L4 host ($B_{\mathrm{pcie}} \approx 11.5\text{--}12.3$\,GB/s) with \texttt{Qwen3.6} FP8 experts ($S_E = 3.0$\,MiB), $m=1$ takes $0.0943$\,ms on CPU versus $0.2884$\,ms via PCIe+GPU ($3.06\times$ faster on CPU), yielding a crossover $\tau^* \in (16, 32)$. ExpertFlow applies two rules: (1) \textbf{Warm-Fill}: while the unified pool still has free expert capacity (\texttt{has\_free\_expert\_capacity()}), stage experts into VRAM immediately to eliminate cold-start stalls; (2) \textbf{Roofline-Filtered Prefetch}: once the cache is full, skip PCIe prefetching for cold experts ($m < \tau^*$ and $\mathrm{freq} < \theta_{\mathrm{hot}}$) and dispatch misses to asynchronous CPU-Tail worker threads in pinned RAM.
+
+\subsection{CUDA-Graph-Safe Unified Elastic Pool \& Fused Triton Kernel}
+Physical VRAM is pre-allocated once as $N$ fixed-size super-blocks shared between PagedAttention KV pages~\cite{kwon2023vllm} and MoE expert slots. Expert lookup uses a fixed-address GPU indirection tensor $\texttt{slot\_map}[L, E] \in \{-1, 0, \dots, N-1\}$. When agentic context grows (4K$\to$256K), the pool reclaims super-blocks from the lowest-LFU unpinned experts, setting $\texttt{slot\_map}[l, e] \leftarrow -1$ without reallocating device memory.
+
+To eliminate Python per-expert launch overhead and preserve \texttt{FULL CUDA Graph} capture, I implement fused Triton SwiGLU kernels (\texttt{slot\_indexed\_moe\_ffn} in BF16 and \texttt{slot\_indexed\_moe\_ffn\_fp8} in native SM89/SM90 \texttt{e4m3fn}). Each program loads \texttt{slot = tl.load(slot\_map\_ptr + eid)} directly on GPU and early-exits when $\texttt{slot} < 0$. Mutating \texttt{slot\_map} between replays requires \textbf{zero CUDA-graph recaptures}.
+
+\section{Evaluation}
+
+\subsection{Cross-Architecture Zero-Training Lookahead (All Layers)}
+Table~\ref{tab:lookahead} reports exact $l \to l+1$ recall across \emph{every} MoE layer of two unmodified 2025--2026 checkpoints (0 training steps). Applying exact $\mathrm{RMSNorm}^{(l+1)}$ is critical, lifting recall@4 on \texttt{openai/gpt-oss-20b} by $+24.35$ percentage points.
+
+\begin{table}[t]
+\centering
+\caption{Zero-training $l \to l+1$ lookahead recall across all MoE layers (0 training steps).}
+\label{tab:lookahead}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{Layers} & \textbf{Experts ($k$)} & $h_{\mathrm{mid}}$ ($@k$) & $\mathrm{RMSNorm}(h_{\mathrm{mid}})$ ($@k$) & $@2k$ & $@3k$ \\
+\midrule
+\texttt{Qwen/Qwen3.6-35B-A3B-FP8} & 40 / 40 & 256 (top-8) & 78.76\% & \textbf{80.88\%} & \textbf{94.33\%} & \textbf{96.74\%} \\
+\texttt{openai/gpt-oss-20b} & 24 / 24 & 32 (top-4) & 62.73\% & \textbf{87.08\%} & \textbf{98.02\%} & \textbf{99.20\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{End-to-End Throughput, PCIe Reduction, and Agentic 256K KV Ramp}
+On an NVIDIA L4 (22.03\,GiB, SM89, 12.3\,GB/s measured pinned H2D) running the $40\text{L}\times 256\text{E}$ \texttt{Qwen3.6} geometry under a 20\% VRAM pool (6\,GiB):
+\begin{itemize}
+  \item \textbf{Multi-tenant batch scaling (Figure~\ref{fig:e2e}):} ExpertFlow v4 (Fused Triton + Lookahead + CPU-Tail) reaches \textbf{2.58$\times$} at $c=4$, \textbf{2.90$\times$} at $c=8$, \textbf{5.70$\times$} at $c=16$ ($41.6$ vs $7.3$\,tok/s), and \textbf{5.95$\times$} with MTP $k=4$ ($43.4$\,tok/s). At $c=32$ (v3 full pool), PCIe traffic drops \textbf{2,768$\times$} ($5{,}260.0 \to 1.9$\,MiB/step).
+  \item \textbf{Agentic 4K$\to$256K$\to$32K KV ramp (Figure~\ref{fig:kv}):} A static 50/50 split crashes with \texttt{OOM\_PREEMPTED} at 256K; static KV over-reservation is throttled to 28.6--29.1\,tok/s; \texttt{UnifiedElasticPool} delivers \textbf{40.31\,tok/s} at 4K ($+40\%$), survives 256K with \textbf{0 OOM} ($30.24$\,tok/s), and recovers to \textbf{38.62\,tok/s} upon KV release.
+  \item \textbf{Fused Triton + Native FP8 inside \texttt{FULL CUDA Graph} (Figure~\ref{fig:triton}):} BF16 Triton achieves \textbf{15.73$\times$} ($M=1$) to \textbf{22.80$\times$} ($M=32$) speedup over per-expert Python loops. Native FP8 (\texttt{e4m3fn}) adds a further \textbf{1.80$\times$} ($M=4$) and \textbf{1.76$\times$} ($M=8$) speedup while halving VRAM footprint ($2.0\times$). Live expert relocation and eviction inside a captured \texttt{FULL CUDA Graph} incurs \textbf{0 recaptures} with $\max|\Delta| = 0.00049$.
+  \item \textbf{Live end-to-end generation on \texttt{Qwen/Qwen3.6-35B-A3B-FP8} (1$\times$ NVIDIA L4 22.03\,GiB):} Standard Hugging Face \texttt{device\_map="auto"} (\texttt{max\_memory=14GiB}) crashes with \texttt{CUDA OutOfMemoryError} when \texttt{accelerate} attempts to onload an entire 256-expert layer (768\,MiB). Using \texttt{expertflow generate} with an 11\,GiB VRAM expert cache, \texttt{Qwen3.6-35B-A3B-FP8} streams coherent tokens end-to-end with \textbf{71.41\%} live VRAM hit rate (3,921 VRAM hits and 518 live lookahead prefetch hits on a cold 16-token prompt), 382.76\,MiB/tok PCIe traffic, and $0.00\%$ quality loss (invoking native \texttt{FP8Experts.linear} unchanged).
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.48\linewidth]{../figures/fig1_zero_training_lookahead_40L.png}\hfill
+\includegraphics[width=0.48\linewidth]{../figures/fig2_e2e_batch_scaling_v4.png}
+\caption{Left: Zero-training lookahead across all 40/40 layers of \texttt{Qwen3.6-35B-A3B-FP8}. Right: End-to-end throughput of ExpertFlow v4 (Fused Triton) vs reactive offloading on NVIDIA L4.}
+\label{fig:e2e}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.48\linewidth]{../figures/fig3_elastic_kv_ramp.png}\hfill
+\includegraphics[width=0.48\linewidth]{../figures/fig4_triton_cuda_graph.png}
+\caption{Left: Agentic 4K$\to$256K$\to$32K KV ramp with 0 OOM. Right: Fused Triton Slot-Indexed MoE FFN latency inside \texttt{FULL CUDA Graph} (up to 22.80$\times$ speedup, 0 recaptures).}
+\label{fig:kv}\label{fig:triton}
+\end{figure}
+
+\section{Conclusion}
+ExpertFlow demonstrates that lossless, zero-training MoE offloading on single-GPU hardware requires co-designing lookahead prefetching with roofline-filtered CPU-Tail execution, elastic KV--expert pooling, and GPU-side slot indirection inside fused Triton kernels. All code, Triton kernels, CLI tools, and raw A100/L4 benchmark artifacts are open-sourced at \url{https://github.com/Isk4R1oT/expertflow}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

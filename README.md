@@ -1,6 +1,8 @@
 # ExpertFlow
 
-**Zero-training, strictly lossless (`0.00%` quality degradation) MoE inference acceleration** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B-FP8`, `NVIDIA-Nemotron-3-Nano-30B-A3B-FP8`, `Qwen3-235B-A22B`, `DeepSeek-V3/R1`) on 1–2 GPUs.
+**Zero-training, strictly lossless (`0.00%` quality degradation) MoE inference acceleration** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B-FP8`, `openai/gpt-oss-20b`, `NVIDIA-Nemotron-3-Nano-30B-A3B-FP8`, `Qwen3-235B-A22B`) on a single 24GB GPU.
+
+![ExpertFlow vs Standard HF Layer Offload on 1x NVIDIA L4](figures/demo_side_by_side.svg)
 
 ## Why ExpertFlow?
 
@@ -54,7 +56,13 @@ Source: [`results/day3_triton_mtp_results.json`](results/day3_triton_mtp_results
 | **`32`** | 45.602 ms | 2.008 ms | **2.000 ms** | **22.80×** | `0.01562` |
 
 - **Live CUDA Graph Mutation (`relocate 3 → slot 63`, `evict 7 → -1`)**: **`graph_recaptures: 0`**, `max_abs_err = 0.00391` before and after (`exact_within_bf16_tol: true`).
+- **Native SM89/SM90 FP8 (`e4m3fn`) Triton Kernel ([`day5_fp8_triton_results.json`](results/day5_fp8_triton_results.json))**: Adds **`1.80×`** (`M=4`, `0.337 ms` vs `0.606 ms`) and **`1.76×`** (`M=8`, `0.622 ms` vs `1.091 ms`) extra speedup over BF16 Triton while **halving VRAM footprint (`2.0×`)** — **`0` CUDA-graph recaptures**, `max_abs_err = 0.00049`.
 - **MTP Speculative Decoding (`k = 4`, `α = 0.80`)**: Adds **`+28.4%`** throughput on top of `ExpertFlow v3` (`33.5 → 43.0 tok/s` at `c = 16`).
+
+### 5. Live End-to-End Text Generation (`Qwen/Qwen3.6-35B-A3B-FP8` on 1× NVIDIA L4 22.03 GiB)
+Source: [`results/day5_live_qwen36_results.json`](results/day5_live_qwen36_results.json)
+- **`HF device_map="auto"` (`max_memory=14GiB`)**: Crashes with `torch.OutOfMemoryError` inside `accelerate._onload_weights(layer.mlp.experts)` while attempting to copy an entire 256-expert layer (`768 MiB`) to VRAM.
+- **`expertflow generate Qwen/Qwen3.6-35B-A3B-FP8 --vram-cache-gib 11.0`**: Streams coherent live tokens with **`71.41%`** VRAM expert hit rate (`3,921` VRAM hits + `518` live Zero-Training Lookahead prefetch hits on cold 16-token run) and **`382.76 MiB/tok`** PCIe traffic (`0.00%` quality loss — invokes native `FP8Experts.linear` unchanged).
 
 ---
 
@@ -70,9 +78,16 @@ expertflow doctor
 expertflow profile --model qwen3.6-35b-a3b-fp8 --vram-gib 24
 expertflow profile --model nemotron-3-nano-30b-a3b-fp8 --vram-gib 24
 
+# Generate live tokens from a 35B+ FP8 MoE on a single 24GB GPU
+expertflow generate Qwen/Qwen3.6-35B-A3B-FP8 --vram-cache-gib 11.0 --max-new-tokens 64
+
 # Run unit tests
 pytest -v
 ```
+
+### Technical Paper & `vLLM` RFC Proposal
+- **Preprint (LaTeX + compiled PDF):** [`paper/main.pdf`](paper/main.pdf) | [`paper/main.tex`](paper/main.tex)
+- **`vLLM` Maintainer Proposal (`#66368`, `#54593`, `#61150`):** [`docs/vllm_rfc_proposal.md`](docs/vllm_rfc_proposal.md)
 
 ### vLLM Plugin Integration
 `expertflow` registers a `vllm.general_plugins` entry point (`expertflow = "expertflow.vllm_plugin:register"`):

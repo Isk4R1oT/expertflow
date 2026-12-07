@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="430" viewBox="0 0 960 430">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .panel { fill: #161b22; stroke: #30363d; stroke-width: 1.5; }
+      .header { fill: #21262d; }
+      .title { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #c9d1d9; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; fill: #c9d1d9; }
+      .dim { fill: #8b949e; }
+      .cmd { fill: #58a6ff; font-weight: 700; }
+      .green { fill: #3fb950; font-weight: 700; }
+      .cyan { fill: #39c5cf; }
+      .red { fill: #f85149; font-weight: 700; }
+      .amber { fill: #d29922; font-weight: 700; }
+      .badge-ok { fill: #1f6feb; }
+      .badge-err { fill: #da3633; }
+    </style>
+  </defs>
+
+  <rect width="960" height="430" rx="12" class="bg"/>
+  <text x="24" y="30" class="title" font-size="15">Qwen/Qwen3.6-35B-A3B-FP8 (35B, 40L × 256E) on 1× NVIDIA L4 (22.03 GiB VRAM, SM89)</text>
+
+  <!-- Left panel: Baseline HF device_map="auto" -->
+  <rect x="20" y="46" width="450" height="364" rx="10" class="panel"/>
+  <rect x="20" y="46" width="450" height="32" rx="10" class="header"/>
+  <circle cx="38" cy="62" r="5" fill="#ff5f56"/>
+  <circle cx="56" cy="62" r="5" fill="#ffbd2e"/>
+  <circle cx="74" cy="62" r="5" fill="#27c93f"/>
+  <text x="92" y="67" class="title">Standard HF device_map="auto" (Layer Offload)</text>
+
+  <text x="34" y="102" class="mono"><tspan class="cmd">$</tspan> python run_hf_auto.py --model Qwen3.6-35B-A3B-FP8</text>
+  <text x="34" y="126" class="mono dim">Loading 1023 weight shards (max_memory=14GiB)...</text>
+  <text x="34" y="150" class="mono dim">accelerate: offloading layers 19..39 to CPU RAM</text>
+  <text x="34" y="174" class="mono amber">Copying full 256-expert layer (768 MiB/layer)...</text>
+  <text x="34" y="204" class="mono red">torch.OutOfMemoryError: CUDA out of memory.</text>
+  <text x="34" y="226" class="mono dim">Tried to allocate 512.00 MiB during</text>
+  <text x="34" y="246" class="mono dim">accelerate._onload_weights(layer.mlp.experts)</text>
+  <text x="34" y="266" class="mono dim">GPU 0: 21.77 / 22.03 GiB in use.</text>
+
+  <rect x="34" y="294" width="422" height="100" rx="8" fill="#0d1117" stroke="#f85149" stroke-width="1"/>
+  <text x="48" y="318" class="mono red">✗ FAILED (CUDA OOM on layer-level onload)</text>
+  <text x="48" y="342" class="mono dim">• Copies all 256 experts/layer even for 1 token</text>
+  <text x="48" y="362" class="mono dim">• Static 50/50 split also OOMs at 256K KV</text>
+  <text x="48" y="382" class="mono dim">• Batched c=16 reactive baseline: 7.3 tok/s</text>
+
+  <!-- Right panel: ExpertFlow -->
+  <rect x="490" y="46" width="450" height="364" rx="10" class="panel"/>
+  <rect x="490" y="46" width="450" height="32" rx="10" class="header"/>
+  <circle cx="508" cy="62" r="5" fill="#ff5f56"/>
+  <circle cx="526" cy="62" r="5" fill="#ffbd2e"/>
+  <circle cx="544" cy="62" r="5" fill="#27c93f"/>
+  <text x="562" y="67" class="title">ExpertFlow v0.2.0 (Unified Pool + Lookahead)</text>
+
+  <text x="504" y="102" class="mono"><tspan class="cmd">$</tspan> expertflow generate Qwen/Qwen3.6-35B-A3B-FP8 \</text>
+  <text x="518" y="120" class="mono">  --vram-cache-gib 11.0 --max-new-tokens 32</text>
+  <text x="504" y="146" class="mono cyan">[expertflow] 40/40 layers attached | SM89 FP8</text>
+  <text x="504" y="166" class="mono cyan">[expertflow] Lookahead recall@24: 96.74% (0 train)</text>
+  <text x="504" y="192" class="mono">&lt;think&gt;</text>
+  <text x="504" y="212" class="mono">Here's a thinking process:</text>
+  <text x="504" y="232" class="mono">1. **Analyze User Input:**</text>
+  <text x="504" y="252" class="mono">   - **Topic:** PagedAttention (memory mgmt...</text>
+
+  <rect x="504" y="294" width="422" height="100" rx="8" fill="#0d1117" stroke="#3fb950" stroke-width="1"/>
+  <text x="518" y="318" class="mono green">✓ LIVE LOSSLESS GENERATION (0.00% quality loss)</text>
+  <text x="518" y="342" class="mono">• Live VRAM Hit: <tspan class="green">71.41%</tspan> (3,921 hits + 518 prefetch)</text>
+  <text x="518" y="362" class="mono">• PCIe: <tspan class="green">382.8 MiB/tok</tspan> (<tspan class="green">2,768×</tspan> cut at c=32)</text>
+  <text x="518" y="382" class="mono">• Batched c=16: <tspan class="green">41.6 tok/s (5.70×)</tspan> | <tspan class="green">0 OOM</tspan> @256K</text>
+</svg>

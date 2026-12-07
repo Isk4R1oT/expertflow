@@ -138,6 +138,20 @@ def cmd_profile(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_generate(args: argparse.Namespace) -> int:
+    """Run live greedy text generation on a Hugging Face FP8 MoE checkpoint using ExpertFlow."""
+    from expertflow.hf_engine import generate_with_expertflow
+
+    res = generate_with_expertflow(
+        repo_id=args.model,
+        prompt=args.prompt,
+        max_new_tokens=args.max_new_tokens,
+        vram_cache_gib=args.vram_cache_gib,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="expertflow",
@@ -157,6 +171,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_prof.add_argument("--vram-gib", type=float, default=24.0, help="GPU VRAM capacity in GiB.")
     p_prof.add_argument("--pcie-gb-s", type=float, default=12.0, help="Measured pinned PCIe H2D GB/s.")
     p_prof.set_defaults(func=cmd_profile)
+
+    p_gen = sub.add_parser("generate", help="Generate live tokens on a 35B+ FP8 MoE using ExpertFlow.")
+    p_gen.add_argument("model", help="Hugging Face FP8 MoE repo id (e.g. Qwen/Qwen3.6-35B-A3B-FP8).")
+    p_gen.add_argument("--prompt", default="Explain how PagedAttention eliminates KV cache fragmentation in 3 bullet points:")
+    p_gen.add_argument("--max-new-tokens", type=int, default=48)
+    p_gen.add_argument("--vram-cache-gib", type=float, default=11.0, help="VRAM budget for hot expert cache (GiB).")
+    p_gen.set_defaults(func=cmd_generate)
 
     return parser
 

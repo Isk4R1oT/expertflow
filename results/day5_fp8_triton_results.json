@@ -1,0 +1,50 @@
+{
+  "gpu": "NVIDIA L4",
+  "fp8_vs_bf16_triton_cuda_graph": [
+    {
+      "batch_tokens": 1,
+      "bf16_graph_ms": 0.0811,
+      "fp8_graph_ms": 0.1116,
+      "fp8_speedup_vs_bf16": 0.73,
+      "vram_footprint_reduction": "2.0x",
+      "max_abs_err_vs_fp8_ref": 1e-05
+    },
+    {
+      "batch_tokens": 4,
+      "bf16_graph_ms": 0.6059,
+      "fp8_graph_ms": 0.3373,
+      "fp8_speedup_vs_bf16": 1.8,
+      "vram_footprint_reduction": "2.0x",
+      "max_abs_err_vs_fp8_ref": 0.00391
+    },
+    {
+      "batch_tokens": 8,
+      "bf16_graph_ms": 1.0914,
+      "fp8_graph_ms": 0.6218,
+      "fp8_speedup_vs_bf16": 1.76,
+      "vram_footprint_reduction": "2.0x",
+      "max_abs_err_vs_fp8_ref": 3e-05
+    },
+    {
+      "batch_tokens": 16,
+      "bf16_graph_ms": 1.5939,
+      "fp8_graph_ms": 1.0481,
+      "fp8_speedup_vs_bf16": 1.52,
+      "vram_footprint_reduction": "2.0x",
+      "max_abs_err_vs_fp8_ref": 0.00781
+    },
+    {
+      "batch_tokens": 32,
+      "bf16_graph_ms": 1.9394,
+      "fp8_graph_ms": 2.068,
+      "fp8_speedup_vs_bf16": 0.94,
+      "vram_footprint_reduction": "2.0x",
+      "max_abs_err_vs_fp8_ref": 0.00195
+    }
+  ],
+  "fp8_live_cuda_graph_mutation": {
+    "graph_recaptures": 0,
+    "max_abs_err_after_relocate_and_evict": 0.00049,
+    "exact": true
+  }
+}
