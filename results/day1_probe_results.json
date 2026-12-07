@@ -1,0 +1,355 @@
+{
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "vram_gib": 39.49,
+  "torch": "2.14.1+cu130",
+  "roofline": {
+    "pcie_pinned_h2d_gb_s": 11.49,
+    "qwen36_fp8_3MiB": {
+      "expert_mib": 3.0,
+      "h2d_ms": 0.2585,
+      "by_tokens": [
+        {
+          "m_tokens": 1,
+          "h2d_ms": 0.2585,
+          "gpu_compute_ms": 0.03,
+          "pcie_plus_gpu_ms": 0.2884,
+          "cpu_compute_ms": 0.0943,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 2,
+          "h2d_ms": 0.2585,
+          "gpu_compute_ms": 0.0382,
+          "pcie_plus_gpu_ms": 0.2966,
+          "cpu_compute_ms": 0.0993,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 4,
+          "h2d_ms": 0.2585,
+          "gpu_compute_ms": 0.0381,
+          "pcie_plus_gpu_ms": 0.2965,
+          "cpu_compute_ms": 0.1112,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 8,
+          "h2d_ms": 0.2585,
+          "gpu_compute_ms": 0.0341,
+          "pcie_plus_gpu_ms": 0.2925,
+          "cpu_compute_ms": 0.1415,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 16,
+          "h2d_ms": 0.2585,
+          "gpu_compute_ms": 0.0356,
+          "pcie_plus_gpu_ms": 0.294,
+          "cpu_compute_ms": 0.2615,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 32,
+          "h2d_ms": 0.2585,
+          "gpu_compute_ms": 0.0368,
+          "pcie_plus_gpu_ms": 0.2952,
+          "cpu_compute_ms": 0.6218,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 64,
+          "h2d_ms": 0.2585,
+          "gpu_compute_ms": 0.043,
+          "pcie_plus_gpu_ms": 0.3015,
+          "cpu_compute_ms": 1.0121,
+          "faster_path": "PCIe+GPU"
+        }
+      ]
+    },
+    "qwen36_int4_1.5MiB": {
+      "expert_mib": 1.5,
+      "h2d_ms": 0.1308,
+      "by_tokens": [
+        {
+          "m_tokens": 1,
+          "h2d_ms": 0.1308,
+          "gpu_compute_ms": 0.0315,
+          "pcie_plus_gpu_ms": 0.1623,
+          "cpu_compute_ms": 0.1565,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 2,
+          "h2d_ms": 0.1308,
+          "gpu_compute_ms": 0.0424,
+          "pcie_plus_gpu_ms": 0.1732,
+          "cpu_compute_ms": 0.1828,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 4,
+          "h2d_ms": 0.1308,
+          "gpu_compute_ms": 0.0371,
+          "pcie_plus_gpu_ms": 0.1679,
+          "cpu_compute_ms": 0.099,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 8,
+          "h2d_ms": 0.1308,
+          "gpu_compute_ms": 0.0355,
+          "pcie_plus_gpu_ms": 0.1663,
+          "cpu_compute_ms": 0.1152,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 16,
+          "h2d_ms": 0.1308,
+          "gpu_compute_ms": 0.0354,
+          "pcie_plus_gpu_ms": 0.1663,
+          "cpu_compute_ms": 0.1849,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 32,
+          "h2d_ms": 0.1308,
+          "gpu_compute_ms": 0.0367,
+          "pcie_plus_gpu_ms": 0.1675,
+          "cpu_compute_ms": 0.3376,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 64,
+          "h2d_ms": 0.1308,
+          "gpu_compute_ms": 0.0388,
+          "pcie_plus_gpu_ms": 0.1696,
+          "cpu_compute_ms": 0.5542,
+          "faster_path": "PCIe+GPU"
+        }
+      ]
+    },
+    "nemotron3_fp8_9.5MiB": {
+      "expert_mib": 9.52,
+      "h2d_ms": 0.8109,
+      "by_tokens": [
+        {
+          "m_tokens": 1,
+          "h2d_ms": 0.8109,
+          "gpu_compute_ms": 0.0344,
+          "pcie_plus_gpu_ms": 0.8452,
+          "cpu_compute_ms": 0.4339,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 2,
+          "h2d_ms": 0.8109,
+          "gpu_compute_ms": 0.0351,
+          "pcie_plus_gpu_ms": 0.846,
+          "cpu_compute_ms": 0.6328,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 4,
+          "h2d_ms": 0.8109,
+          "gpu_compute_ms": 0.0358,
+          "pcie_plus_gpu_ms": 0.8467,
+          "cpu_compute_ms": 0.6676,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 8,
+          "h2d_ms": 0.8109,
+          "gpu_compute_ms": 0.0368,
+          "pcie_plus_gpu_ms": 0.8477,
+          "cpu_compute_ms": 0.8509,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 16,
+          "h2d_ms": 0.8109,
+          "gpu_compute_ms": 0.0368,
+          "pcie_plus_gpu_ms": 0.8476,
+          "cpu_compute_ms": 1.0261,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 32,
+          "h2d_ms": 0.8109,
+          "gpu_compute_ms": 0.0342,
+          "pcie_plus_gpu_ms": 0.845,
+          "cpu_compute_ms": 1.3722,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 64,
+          "h2d_ms": 0.8109,
+          "gpu_compute_ms": 0.0345,
+          "pcie_plus_gpu_ms": 0.8454,
+          "cpu_compute_ms": 2.0259,
+          "faster_path": "PCIe+GPU"
+        }
+      ]
+    },
+    "nemotron3_int4_4.8MiB": {
+      "expert_mib": 4.76,
+      "h2d_ms": 0.4073,
+      "by_tokens": [
+        {
+          "m_tokens": 1,
+          "h2d_ms": 0.4073,
+          "gpu_compute_ms": 0.0376,
+          "pcie_plus_gpu_ms": 0.445,
+          "cpu_compute_ms": 0.4331,
+          "faster_path": "CPU"
+        },
+        {
+          "m_tokens": 2,
+          "h2d_ms": 0.4073,
+          "gpu_compute_ms": 0.0355,
+          "pcie_plus_gpu_ms": 0.4428,
+          "cpu_compute_ms": 0.6316,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 4,
+          "h2d_ms": 0.4073,
+          "gpu_compute_ms": 0.0362,
+          "pcie_plus_gpu_ms": 0.4435,
+          "cpu_compute_ms": 0.6766,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 8,
+          "h2d_ms": 0.4073,
+          "gpu_compute_ms": 0.0385,
+          "pcie_plus_gpu_ms": 0.4459,
+          "cpu_compute_ms": 0.8639,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 16,
+          "h2d_ms": 0.4073,
+          "gpu_compute_ms": 0.0388,
+          "pcie_plus_gpu_ms": 0.4462,
+          "cpu_compute_ms": 1.054,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 32,
+          "h2d_ms": 0.4073,
+          "gpu_compute_ms": 0.0397,
+          "pcie_plus_gpu_ms": 0.447,
+          "cpu_compute_ms": 1.3849,
+          "faster_path": "PCIe+GPU"
+        },
+        {
+          "m_tokens": 64,
+          "h2d_ms": 0.4073,
+          "gpu_compute_ms": 0.0348,
+          "pcie_plus_gpu_ms": 0.4422,
+          "cpu_compute_ms": 2.0182,
+          "faster_path": "PCIe+GPU"
+        }
+      ]
+    }
+  },
+  "qwen36_probe": {
+    "repo_id": "Qwen/Qwen3.6-35B-A3B-FP8",
+    "load_s": 146.7,
+    "num_layers": 40,
+    "num_moe_layers": 13,
+    "num_experts": 256,
+    "top_k": 8,
+    "total_tokens": 386,
+    "lookahead_l_plus_1": {
+      "prev_layer_reuse": {
+        "recall@8": 0.032,
+        "recall@12": 0.032,
+        "recall@16": 0.032,
+        "recall@24": 0.032
+      },
+      "h_in_proj": {
+        "recall@8": 0.6306,
+        "recall@12": 0.7322,
+        "recall@16": 0.7849,
+        "recall@24": 0.8396
+      },
+      "h_mid_proj": {
+        "recall@8": 0.7106,
+        "recall@12": 0.8207,
+        "recall@16": 0.8711,
+        "recall@24": 0.9177
+      },
+      "norm_h_mid_proj": {
+        "recall@8": 0.7571,
+        "recall@12": 0.8693,
+        "recall@16": 0.9129,
+        "recall@24": 0.9485
+      },
+      "shared_boosted_proj": {
+        "recall@8": 0.7139,
+        "recall@12": 0.8238,
+        "recall@16": 0.874,
+        "recall@24": 0.9214
+      },
+      "norm_shared_boosted_proj": {
+        "recall@8": 0.7641,
+        "recall@12": 0.8765,
+        "recall@16": 0.9199,
+        "recall@24": 0.9532
+      }
+    },
+    "lookahead_l_plus_2": {
+      "prev_layer_reuse": {
+        "recall@8": 0.0341,
+        "recall@12": 0.0341,
+        "recall@16": 0.0341,
+        "recall@24": 0.0341
+      },
+      "h_mid_proj": {
+        "recall@8": 0.6469,
+        "recall@12": 0.7538,
+        "recall@16": 0.8071,
+        "recall@24": 0.8638
+      },
+      "norm_shared_boosted_proj": {
+        "recall@8": 0.6816,
+        "recall@12": 0.7952,
+        "recall@16": 0.8502,
+        "recall@24": 0.8998
+      }
+    },
+    "zipf_concentration": {
+      "top_10pct_experts_share": 0.5294,
+      "top_25pct_experts_share": 0.7663,
+      "top_50pct_experts_share": 0.9281
+    },
+    "cache_simulation": {
+      "cache_10pct": {
+        "slots_per_layer": 26,
+        "lru_hit_rate": 0.6248,
+        "lfu_hit_rate": 0.5116
+      },
+      "cache_20pct": {
+        "slots_per_layer": 51,
+        "lru_hit_rate": 0.7428,
+        "lfu_hit_rate": 0.6774
+      },
+      "cache_35pct": {
+        "slots_per_layer": 90,
+        "lru_hit_rate": 0.8346,
+        "lfu_hit_rate": 0.8106
+      },
+      "cache_50pct": {
+        "slots_per_layer": 128,
+        "lru_hit_rate": 0.882,
+        "lfu_hit_rate": 0.8745
+      },
+      "cache_75pct": {
+        "slots_per_layer": 192,
+        "lru_hit_rate": 0.9236,
+        "lfu_hit_rate": 0.9251
+      }
+    }
+  }
+}

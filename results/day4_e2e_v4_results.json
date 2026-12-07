@@ -1,0 +1,67 @@
+{
+  "gpu": "NVIDIA L4",
+  "batch_scaling_v4_triton": [
+    {
+      "concurrency": 4,
+      "reactive_tok_s": 10.0,
+      "expertflow_v3_tok_s": 20.9,
+      "expertflow_v4_triton_tok_s": 25.8,
+      "speedup_v4_vs_reactive": 2.58,
+      "v4_pcie_mib_per_step": 0.0
+    },
+    {
+      "concurrency": 8,
+      "reactive_tok_s": 9.6,
+      "expertflow_v3_tok_s": 32.9,
+      "expertflow_v4_triton_tok_s": 27.8,
+      "speedup_v4_vs_reactive": 2.9,
+      "v4_pcie_mib_per_step": 0.0
+    },
+    {
+      "concurrency": 16,
+      "reactive_tok_s": 7.3,
+      "expertflow_v3_tok_s": 38.5,
+      "expertflow_v4_triton_tok_s": 41.6,
+      "speedup_v4_vs_reactive": 5.7,
+      "v4_pcie_mib_per_step": 6.75
+    },
+    {
+      "concurrency": 32,
+      "reactive_tok_s": 9.3,
+      "expertflow_v3_tok_s": 43.5,
+      "expertflow_v4_triton_tok_s": 43.4,
+      "speedup_v4_vs_reactive": 4.67,
+      "v4_pcie_mib_per_step": 19.5
+    }
+  ],
+  "mtp_v4_triton_c16": [
+    {
+      "concurrency": 16,
+      "k_draft": 1,
+      "step_ms": 460.78,
+      "effective_tok_s": 34.7,
+      "pcie_mib_per_step": 6.75
+    },
+    {
+      "concurrency": 16,
+      "k_draft": 2,
+      "step_ms": 719.33,
+      "effective_tok_s": 40.0,
+      "pcie_mib_per_step": 16.5
+    },
+    {
+      "concurrency": 16,
+      "k_draft": 3,
+      "step_ms": 953.25,
+      "effective_tok_s": 41.0,
+      "pcie_mib_per_step": 36.0
+    },
+    {
+      "concurrency": 16,
+      "k_draft": 4,
+      "step_ms": 1087.14,
+      "effective_tok_s": 43.4,
+      "pcie_mib_per_step": 43.5
+    }
+  ]
+}

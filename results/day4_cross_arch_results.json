@@ -1,0 +1,24 @@
+{
+  "moonlight_16b_deepseekv3_mla": {
+    "error": "ImportError: cannot import name 'is_torch_fx_available' from 'transformers.utils.import_utils' (/usr/local/lib/python3.13/dist-packages/transformers/utils/import_utils.py)"
+  },
+  "openai_gpt_oss_20b": {
+    "repo_id": "openai/gpt-oss-20b",
+    "num_layers": 24,
+    "moe_layers_evaluated": 24,
+    "num_experts": 32,
+    "top_k": 4,
+    "lookahead_l_plus_1": {
+      "h_mid_proj": {
+        "recall@4": 0.6273,
+        "recall@8": 0.816,
+        "recall@12": 0.8781
+      },
+      "norm_h_mid_proj": {
+        "recall@4": 0.8708,
+        "recall@8": 0.9802,
+        "recall@12": 0.992
+      }
+    }
+  }
+}

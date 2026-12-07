@@ -1,0 +1,411 @@
+{
+  "gpu": "NVIDIA L4",
+  "vram_gib": 22.03,
+  "torch": "2.14.1+cu130",
+  "cuda_graph_indirection": {
+    "supported": true,
+    "initial_slot": 0,
+    "relocated_slot": 7,
+    "graph_recaptures": 0,
+    "pre_relocation_exact": true,
+    "post_relocation_exact": true
+  },
+  "scenario_a_batch_scaling": {
+    "c=1": {
+      "reactive_offload": {
+        "agg_tok_s": 21.12,
+        "tpot_p50_ms": 47.35,
+        "tpot_p99_ms": 55.25,
+        "gpu_hit_pct": 64.2,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 35.8,
+        "pcie_mib_per_step_40L": 343.8
+      },
+      "static_lookahead": {
+        "agg_tok_s": 20.97,
+        "tpot_p50_ms": 47.68,
+        "tpot_p99_ms": 54.56,
+        "gpu_hit_pct": 64.2,
+        "prefetch_hit_pct": 30.2,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 5.6,
+        "pcie_mib_per_step_40L": 343.8
+      },
+      "static_cpu_tail": {
+        "agg_tok_s": 12.01,
+        "tpot_p50_ms": 83.27,
+        "tpot_p99_ms": 90.4,
+        "gpu_hit_pct": 15.3,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 83.6,
+        "sync_pcie_miss_pct": 1.1,
+        "pcie_mib_per_step_40L": 10.6
+      },
+      "expertflow_full": {
+        "agg_tok_s": 18.55,
+        "tpot_p50_ms": 53.91,
+        "tpot_p99_ms": 63.62,
+        "gpu_hit_pct": 59.4,
+        "prefetch_hit_pct": 31.5,
+        "cpu_tail_pct": 9.0,
+        "sync_pcie_miss_pct": 0.1,
+        "pcie_mib_per_step_40L": 303.1
+      }
+    },
+    "c=4": {
+      "reactive_offload": {
+        "agg_tok_s": 16.47,
+        "tpot_p50_ms": 242.89,
+        "tpot_p99_ms": 271.62,
+        "gpu_hit_pct": 73.0,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 27.0,
+        "pcie_mib_per_step_40L": 773.8
+      },
+      "static_lookahead": {
+        "agg_tok_s": 15.96,
+        "tpot_p50_ms": 250.58,
+        "tpot_p99_ms": 284.6,
+        "gpu_hit_pct": 73.0,
+        "prefetch_hit_pct": 23.1,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 3.9,
+        "pcie_mib_per_step_40L": 773.8
+      },
+      "static_cpu_tail": {
+        "agg_tok_s": 17.78,
+        "tpot_p50_ms": 224.96,
+        "tpot_p99_ms": 232.72,
+        "gpu_hit_pct": 0.0,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 100.0,
+        "sync_pcie_miss_pct": 0.0,
+        "pcie_mib_per_step_40L": 0.0
+      },
+      "expertflow_full": {
+        "agg_tok_s": 18.18,
+        "tpot_p50_ms": 219.97,
+        "tpot_p99_ms": 256.61,
+        "gpu_hit_pct": 68.1,
+        "prefetch_hit_pct": 21.6,
+        "cpu_tail_pct": 10.3,
+        "sync_pcie_miss_pct": 0.0,
+        "pcie_mib_per_step_40L": 618.1
+      }
+    },
+    "c=8": {
+      "reactive_offload": {
+        "agg_tok_s": 17.94,
+        "tpot_p50_ms": 445.97,
+        "tpot_p99_ms": 508.1,
+        "gpu_hit_pct": 69.1,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 30.9,
+        "pcie_mib_per_step_40L": 1476.2
+      },
+      "static_lookahead": {
+        "agg_tok_s": 17.38,
+        "tpot_p50_ms": 460.27,
+        "tpot_p99_ms": 526.56,
+        "gpu_hit_pct": 69.0,
+        "prefetch_hit_pct": 25.4,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 5.5,
+        "pcie_mib_per_step_40L": 1480.6
+      },
+      "static_cpu_tail": {
+        "agg_tok_s": 23.64,
+        "tpot_p50_ms": 338.34,
+        "tpot_p99_ms": 355.6,
+        "gpu_hit_pct": 8.4,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 91.5,
+        "sync_pcie_miss_pct": 0.1,
+        "pcie_mib_per_step_40L": 6.9
+      },
+      "expertflow_full": {
+        "agg_tok_s": 19.6,
+        "tpot_p50_ms": 408.19,
+        "tpot_p99_ms": 478.67,
+        "gpu_hit_pct": 67.4,
+        "prefetch_hit_pct": 22.9,
+        "cpu_tail_pct": 9.7,
+        "sync_pcie_miss_pct": 0.0,
+        "pcie_mib_per_step_40L": 1093.1
+      }
+    },
+    "c=16": {
+      "reactive_offload": {
+        "agg_tok_s": 18.32,
+        "tpot_p50_ms": 873.27,
+        "tpot_p99_ms": 924.96,
+        "gpu_hit_pct": 61.0,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 39.0,
+        "pcie_mib_per_step_40L": 2978.8
+      },
+      "static_lookahead": {
+        "agg_tok_s": 17.84,
+        "tpot_p50_ms": 896.81,
+        "tpot_p99_ms": 934.06,
+        "gpu_hit_pct": 61.0,
+        "prefetch_hit_pct": 23.0,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 16.0,
+        "pcie_mib_per_step_40L": 2978.8
+      },
+      "static_cpu_tail": {
+        "agg_tok_s": 30.35,
+        "tpot_p50_ms": 527.12,
+        "tpot_p99_ms": 559.25,
+        "gpu_hit_pct": 13.5,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 86.2,
+        "sync_pcie_miss_pct": 0.2,
+        "pcie_mib_per_step_40L": 17.5
+      },
+      "expertflow_full": {
+        "agg_tok_s": 22.58,
+        "tpot_p50_ms": 708.52,
+        "tpot_p99_ms": 732.98,
+        "gpu_hit_pct": 61.9,
+        "prefetch_hit_pct": 22.7,
+        "cpu_tail_pct": 15.5,
+        "sync_pcie_miss_pct": 0.0,
+        "pcie_mib_per_step_40L": 1732.5
+      }
+    },
+    "c=32": {
+      "reactive_offload": {
+        "agg_tok_s": 21.73,
+        "tpot_p50_ms": 1472.54,
+        "tpot_p99_ms": 1596.43,
+        "gpu_hit_pct": 55.4,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 44.6,
+        "pcie_mib_per_step_40L": 5260.0
+      },
+      "static_lookahead": {
+        "agg_tok_s": 21.32,
+        "tpot_p50_ms": 1500.98,
+        "tpot_p99_ms": 1627.56,
+        "gpu_hit_pct": 55.4,
+        "prefetch_hit_pct": 14.9,
+        "cpu_tail_pct": 0.0,
+        "sync_pcie_miss_pct": 29.7,
+        "pcie_mib_per_step_40L": 5260.0
+      },
+      "static_cpu_tail": {
+        "agg_tok_s": 41.89,
+        "tpot_p50_ms": 763.89,
+        "tpot_p99_ms": 810.99,
+        "gpu_hit_pct": 18.3,
+        "prefetch_hit_pct": 0.0,
+        "cpu_tail_pct": 81.4,
+        "sync_pcie_miss_pct": 0.2,
+        "pcie_mib_per_step_40L": 28.8
+      },
+      "expertflow_full": {
+        "agg_tok_s": 33.73,
+        "tpot_p50_ms": 948.7,
+        "tpot_p99_ms": 1028.19,
+        "gpu_hit_pct": 58.0,
+        "prefetch_hit_pct": 14.9,
+        "cpu_tail_pct": 27.0,
+        "sync_pcie_miss_pct": 0.0,
+        "pcie_mib_per_step_40L": 1762.5
+      }
+    }
+  },
+  "scenario_b_agentic_kv_ramp_4k_256k": {
+    "static_50_50": [
+      {
+        "phase": "4K_short_agents",
+        "kv_tokens_k": 4,
+        "status": "OK",
+        "agg_tok_s": 19.79,
+        "tpot_ms": 404.2,
+        "kv_superblocks": 14,
+        "expert_slots": 683,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "32K_multi_turn",
+        "kv_tokens_k": 32,
+        "status": "OK",
+        "agg_tok_s": 18.87,
+        "tpot_ms": 423.95,
+        "kv_superblocks": 107,
+        "expert_slots": 683,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "64K_code_repo",
+        "kv_tokens_k": 64,
+        "status": "OK",
+        "agg_tok_s": 19.56,
+        "tpot_ms": 408.95,
+        "kv_superblocks": 214,
+        "expert_slots": 683,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "128K_deep_agent",
+        "kv_tokens_k": 128,
+        "status": "OK",
+        "agg_tok_s": 19.1,
+        "tpot_ms": 418.89,
+        "kv_superblocks": 427,
+        "expert_slots": 683,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "256K_swarm_peak",
+        "kv_tokens_k": 256,
+        "status": "OOM_PREEMPTED",
+        "agg_tok_s": 0.0,
+        "expert_slots": 683,
+        "kv_superblocks": 427
+      },
+      {
+        "phase": "32K_post_release",
+        "kv_tokens_k": 32,
+        "status": "OK",
+        "agg_tok_s": 18.66,
+        "tpot_ms": 428.78,
+        "kv_superblocks": 107,
+        "expert_slots": 683,
+        "reclaims_for_kv_cum": 0
+      }
+    ],
+    "static_overreserve_kv": [
+      {
+        "phase": "4K_short_agents",
+        "kv_tokens_k": 4,
+        "status": "OK",
+        "agg_tok_s": 19.97,
+        "tpot_ms": 400.69,
+        "kv_superblocks": 14,
+        "expert_slots": 465,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "32K_multi_turn",
+        "kv_tokens_k": 32,
+        "status": "OK",
+        "agg_tok_s": 18.7,
+        "tpot_ms": 427.79,
+        "kv_superblocks": 107,
+        "expert_slots": 465,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "64K_code_repo",
+        "kv_tokens_k": 64,
+        "status": "OK",
+        "agg_tok_s": 18.66,
+        "tpot_ms": 428.75,
+        "kv_superblocks": 214,
+        "expert_slots": 465,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "128K_deep_agent",
+        "kv_tokens_k": 128,
+        "status": "OK",
+        "agg_tok_s": 19.24,
+        "tpot_ms": 415.71,
+        "kv_superblocks": 427,
+        "expert_slots": 465,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "256K_swarm_peak",
+        "kv_tokens_k": 256,
+        "status": "OK",
+        "agg_tok_s": 19.18,
+        "tpot_ms": 417.03,
+        "kv_superblocks": 854,
+        "expert_slots": 465,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "32K_post_release",
+        "kv_tokens_k": 32,
+        "status": "OK",
+        "agg_tok_s": 19.12,
+        "tpot_ms": 418.36,
+        "kv_superblocks": 107,
+        "expert_slots": 465,
+        "reclaims_for_kv_cum": 0
+      }
+    ],
+    "expertflow_elastic": [
+      {
+        "phase": "4K_short_agents",
+        "kv_tokens_k": 4,
+        "status": "OK",
+        "agg_tok_s": 37.33,
+        "tpot_ms": 214.31,
+        "kv_superblocks": 14,
+        "expert_slots": 1237,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "32K_multi_turn",
+        "kv_tokens_k": 32,
+        "status": "OK",
+        "agg_tok_s": 22.67,
+        "tpot_ms": 352.92,
+        "kv_superblocks": 107,
+        "expert_slots": 1237,
+        "reclaims_for_kv_cum": 0
+      },
+      {
+        "phase": "64K_code_repo",
+        "kv_tokens_k": 64,
+        "status": "OK",
+        "agg_tok_s": 20.75,
+        "tpot_ms": 385.63,
+        "kv_superblocks": 214,
+        "expert_slots": 1151,
+        "reclaims_for_kv_cum": 86
+      },
+      {
+        "phase": "128K_deep_agent",
+        "kv_tokens_k": 128,
+        "status": "OK",
+        "agg_tok_s": 19.24,
+        "tpot_ms": 415.85,
+        "kv_superblocks": 427,
+        "expert_slots": 938,
+        "reclaims_for_kv_cum": 299
+      },
+      {
+        "phase": "256K_swarm_peak",
+        "kv_tokens_k": 256,
+        "status": "OK",
+        "agg_tok_s": 19.7,
+        "tpot_ms": 406.0,
+        "kv_superblocks": 854,
+        "expert_slots": 511,
+        "reclaims_for_kv_cum": 726
+      },
+      {
+        "phase": "32K_post_release",
+        "kv_tokens_k": 32,
+        "status": "OK",
+        "agg_tok_s": 24.12,
+        "tpot_ms": 331.7,
+        "kv_superblocks": 107,
+        "expert_slots": 1237,
+        "reclaims_for_kv_cum": 726
+      }
+    ]
+  }
+}

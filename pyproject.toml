@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "expertflow"
+version = "0.1.0"
+description = "Zero-training lookahead prefetching, roofline PCIe-vs-CPU tail dispatch, and CUDA-graph-safe unified KV/Expert VRAM pooling for large Sparse MoE serving."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [{ name = "Igor Afonin" }]
+dependencies = [
+    "numpy>=1.26",
+    "torch>=2.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.10",
+]
+
+[project.scripts]
+expertflow = "expertflow.cli:main"
+
+[project.entry-points."vllm.general_plugins"]
+expertflow = "expertflow.vllm_plugin:register"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/expertflow"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,29 @@
+{
+  "qwen36_all_40_layers": {
+    "repo_id": "Qwen/Qwen3.6-35B-A3B-FP8",
+    "num_layers": 40,
+    "moe_layers_evaluated": 40,
+    "num_experts": 256,
+    "top_k": 8,
+    "lookahead_l_plus_1": {
+      "h_mid_proj": {
+        "recall@8": 0.7876,
+        "recall@12": 0.9027,
+        "recall@16": 0.9397,
+        "recall@24": 0.9655
+      },
+      "norm_h_mid_proj": {
+        "recall@8": 0.8088,
+        "recall@12": 0.9113,
+        "recall@16": 0.9433,
+        "recall@24": 0.9674
+      },
+      "norm_shared_boosted_proj": {
+        "recall@8": 0.8052,
+        "recall@12": 0.9075,
+        "recall@16": 0.9405,
+        "recall@24": 0.9651
+      }
+    }
+  }
+}

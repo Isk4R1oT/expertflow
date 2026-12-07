@@ -1,0 +1,108 @@
+{
+  "gpu": "NVIDIA L4",
+  "triton_and_cuda_graph": {
+    "scaling": [
+      {
+        "batch_tokens": 1,
+        "python_loop_ms": 1.5751,
+        "triton_eager_ms": 0.139,
+        "triton_cuda_graph_ms": 0.1001,
+        "speedup_triton_vs_python": 11.33,
+        "speedup_graph_vs_python": 15.73,
+        "max_abs_err_bf16": 0.0
+      },
+      {
+        "batch_tokens": 4,
+        "python_loop_ms": 5.5233,
+        "triton_eager_ms": 0.6126,
+        "triton_cuda_graph_ms": 0.6054,
+        "speedup_triton_vs_python": 9.02,
+        "speedup_graph_vs_python": 9.12,
+        "max_abs_err_bf16": 0.00391
+      },
+      {
+        "batch_tokens": 8,
+        "python_loop_ms": 11.1121,
+        "triton_eager_ms": 1.0948,
+        "triton_cuda_graph_ms": 1.0912,
+        "speedup_triton_vs_python": 10.15,
+        "speedup_graph_vs_python": 10.18,
+        "max_abs_err_bf16": 0.00391
+      },
+      {
+        "batch_tokens": 16,
+        "python_loop_ms": 25.2131,
+        "triton_eager_ms": 1.6056,
+        "triton_cuda_graph_ms": 1.603,
+        "speedup_triton_vs_python": 15.7,
+        "speedup_graph_vs_python": 15.73,
+        "max_abs_err_bf16": 3e-05
+      },
+      {
+        "batch_tokens": 32,
+        "python_loop_ms": 45.6018,
+        "triton_eager_ms": 2.0076,
+        "triton_cuda_graph_ms": 2.0,
+        "speedup_triton_vs_python": 22.71,
+        "speedup_graph_vs_python": 22.8,
+        "max_abs_err_bf16": 0.01562
+      }
+    ],
+    "cuda_graph_live_mutation": {
+      "relocated_expert": 3,
+      "new_slot": 63,
+      "evicted_expert": 7,
+      "graph_recaptures": 0,
+      "max_abs_err_before": 0.00391,
+      "max_abs_err_after": 0.00391,
+      "exact_within_bf16_tol": true
+    }
+  },
+  "mtp_speculative_amortization": [
+    {
+      "k_draft": 1,
+      "concurrency": 16,
+      "verify_batch": 16,
+      "expected_accepted_per_req": 1.0,
+      "step_ms": 477.03,
+      "effective_tok_s": 33.5,
+      "pcie_mib_per_step": 5.25
+    },
+    {
+      "k_draft": 2,
+      "concurrency": 16,
+      "verify_batch": 32,
+      "expected_accepted_per_req": 1.8,
+      "step_ms": 745.88,
+      "effective_tok_s": 38.6,
+      "pcie_mib_per_step": 24.0
+    },
+    {
+      "k_draft": 3,
+      "concurrency": 16,
+      "verify_batch": 48,
+      "expected_accepted_per_req": 2.44,
+      "step_ms": 976.94,
+      "effective_tok_s": 40.0,
+      "pcie_mib_per_step": 32.25
+    },
+    {
+      "k_draft": 4,
+      "concurrency": 16,
+      "verify_batch": 64,
+      "expected_accepted_per_req": 2.952,
+      "step_ms": 1099.51,
+      "effective_tok_s": 43.0,
+      "pcie_mib_per_step": 47.25
+    },
+    {
+      "k_draft": 5,
+      "concurrency": 16,
+      "verify_batch": 80,
+      "expected_accepted_per_req": 3.362,
+      "step_ms": 1269.06,
+      "effective_tok_s": 42.4,
+      "pcie_mib_per_step": 61.5
+    }
+  ]
+}
