@@ -159,8 +159,8 @@ While lossless Zero-Sync \texttt{FULL CUDA Graph} achieves 97.6\% of the PCIe 4.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.95\linewidth]{../figures/expertflow_vs_streamlx_m5_final.png}
-\caption{Live 1.0$\times$ real-time coding race on \texttt{Apple M5 (24\,GB)} serving \texttt{Qwen3.6-35B-A3B-4bit} (20.4\,GB, 200 greedy chat tokens, no-think): stock \texttt{mlx-lm} OOMs; \texttt{ExpertFlow-MLX} (Single-Pass Fused \texttt{w13} 3-bit, \texttt{gs=128}, 0 SSD reads) completes in 4.89\,s (\textbf{40.9\,tok/s, 2.32$\times$ faster than \texttt{srcterm/streamlx}} at 17.6\,tok/s in 11.34\,s; PPL 21.7 vs 20.7).}
+\includegraphics[width=\linewidth]{../figures/fig7_m5_mlx_scientific.png}
+\caption{Apple Silicon \texttt{M5 (24\,GB)} evaluation serving \texttt{Qwen3.6-35B-A3B-4bit} (20.4\,GB, which crashes stock \texttt{mlx-lm 0.32.2} with Metal OOM): (a) live 200-token decode timeline (\texttt{ExpertFlow-MLX} completes in 4.89\,s vs 11.34\,s for \texttt{srcterm/streamlx}, \textbf{2.32$\times$ faster}); (b) inter-token latency CDF showing \textbf{3.52$\times$ lower p95 tail latency} (26.7\,ms vs 93.7\,ms from NVMe stalls); (c) decode throughput vs. perplexity Pareto frontier (51.0\,tok/s at PPL 21.72 vs 20.72, 0 SSD reads).}
 \label{fig:m5_race}
 \end{figure}
 
