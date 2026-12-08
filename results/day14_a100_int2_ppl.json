@@ -1,0 +1,36 @@
+{
+  "hardware": "NVIDIA A100-SXM4-80GB (vLLM 0.35.0, Qwen/Qwen3.6-35B-A3B BF16 70 GiB)",
+  "triton_microbench_us_per_layer": {
+    "n_cold_1_uint8_b32": 149.2,
+    "n_cold_1_int32_b32_w4": 148.9,
+    "n_cold_2_uint8_b32": 272.9,
+    "n_cold_2_int32_b64_w8": 270.9,
+    "n_cold_4_uint8_b32": 517.8,
+    "n_cold_4_int32_b64_w8": 520.8,
+    "max_diff_uint8_vs_int32": 0.0
+  },
+  "ef_50_int2_lfu": {
+    "load_s": 470.72,
+    "ppl": {
+      "nll": 2.9621,
+      "ppl": 19.338,
+      "tokens": 153
+    },
+    "c1_tok_s": 58.98,
+    "c1_tokens": 256,
+    "c30_tok_s": 110.83,
+    "c30_tokens": 7680
+  },
+  "ef_70_int2_lfu": {
+    "load_s": 414.82,
+    "ppl": {
+      "nll": 2.9507,
+      "ppl": 19.119,
+      "tokens": 153
+    },
+    "c1_tok_s": 82.61,
+    "c1_tokens": 256,
+    "c30_tok_s": 218.38,
+    "c30_tokens": 7680
+  }
+}
