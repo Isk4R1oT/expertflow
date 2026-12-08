@@ -1,0 +1,8 @@
+{
+  "tag": "ef_cg_50_mtp0",
+  "hot": 128,
+  "mtp": 0,
+  "c1_tok_s": 20.15,
+  "c30_tok_s": 73.66,
+  "sample": "- PagedAttention: KV cache management, page table, page size, page table size, page table lookup cost, page table size for 1000 concurrent requests, 128 tokens per request, 16 atte"
+}

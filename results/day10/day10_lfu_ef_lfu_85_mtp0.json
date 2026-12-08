@@ -1,0 +1,11 @@
+{
+  "tag": "ef_lfu_85_mtp0",
+  "hot": 218,
+  "vram_pct": 85.2,
+  "mtp": 0,
+  "c1_tok_s": 90.99,
+  "c1_s": 2.81,
+  "c30_tok_s": 315.22,
+  "c30_s": 24.36,
+  "sample": "- Memory formulas for KV cache, attention computation, and MoE routing\n- Edge cases: long-context windows, sparse MoE routing, and dynamic batch sizes\n- How these components integr"
+}

@@ -1,0 +1,11 @@
+{
+  "tag": "ef_lfu_50_mtp0",
+  "hot": 128,
+  "vram_pct": 50.0,
+  "mtp": 0,
+  "c1_tok_s": 35.5,
+  "c1_s": 7.21,
+  "c30_tok_s": 104.19,
+  "c30_s": 70.01,
+  "sample": "- How many bytes per token per layer per head per dimension times 2 (for KV cache)?\n- How many bytes per token per layer per head per dimension for the Q, K, V projection matrices "
+}

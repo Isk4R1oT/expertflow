@@ -1,0 +1,11 @@
+{
+  "tag": "ef_lfu_85_mtp3",
+  "hot": 218,
+  "vram_pct": 85.2,
+  "mtp": 3,
+  "c1_tok_s": 98.23,
+  "c1_s": 2.61,
+  "c30_tok_s": 400.81,
+  "c30_s": 19.16,
+  "sample": "- PagedAttention: KV cache management, page table, page size, page fault handling, and fragmentation.\n- Continuous batching: request scheduling, token generation, prefill vs decode"
+}

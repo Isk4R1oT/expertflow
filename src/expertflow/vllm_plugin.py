@@ -184,6 +184,7 @@ class _LayerHotExpertCache:
         self.total_slots = self.hot_slots + self.stage_slots
 
         self.slot_map = torch.full((self.num_experts,), -1, dtype=torch.int32, device=self.device)
+        self.cold_map = torch.arange(self.num_experts, dtype=torch.int32, device=self.device)
         self.slot_map_cpu: list[int] = [-1] * self.num_experts
         self.slot_to_eid: list[int] = [-1] * self.hot_slots
         self.stage_to_eid: list[int] = [-1] * self.stage_slots
@@ -226,6 +227,54 @@ class _LayerHotExpertCache:
         self.hits = 0
         self.prefetch_hits = 0
         self.misses = 0
+        self.steady_hot_calls = 0
+        self.steady_total_calls = 0
+        self.lfu_counts = torch.zeros((self.num_experts,), dtype=torch.int64, device=self.device)
+        self.lfu_updates = 0
+        self.rebalances = 0
+
+    def record_lfu_and_rebalance(self, topk_ids: torch.Tensor, min_tokens: int = 16, rebalance_every: int = 1) -> bool:
+        """Accumulate real routing frequencies during prefill and rebalance VRAM slots IN-PLACE (0 CG recaptures)."""
+        if topk_ids.shape[0] < min_tokens:
+            return False
+        flat = topk_ids.reshape(-1).to(torch.int64)
+        valid = flat[(flat >= 0) & (flat < self.num_experts)]
+        if valid.numel() == 0:
+            return False
+        counts = torch.bincount(valid, minlength=self.num_experts)
+        # Mild decay keeps live workload frequencies dominant over initial dummy profile_run calls
+        self.lfu_counts.div_(2, rounding_mode="floor")
+        self.lfu_counts.add_(counts)
+        self.lfu_updates += 1
+        if self.lfu_updates % max(1, rebalance_every) != 0:
+            return False
+
+        # Select top-hot_slots most frequently activated experts across observed traffic
+        top_eids = torch.topk(self.lfu_counts, k=self.hot_slots).indices.tolist()
+        desired = set(top_eids)
+        slot_map_cpu = self.slot_map_cpu
+
+        # Find currently resident experts that are NOT in desired (eviction candidates)
+        evictable_slots = [s for s, owner in enumerate(self.slot_to_eid) if owner not in desired]
+        to_load = [eid for eid in top_eids if not (0 <= slot_map_cpu[eid] < self.hot_slots)]
+        if not to_load:
+            return False
+
+        for eid, slot in zip(to_load, evictable_slots):
+            old_owner = self.slot_to_eid[slot]
+            if old_owner >= 0:
+                slot_map_cpu[old_owner] = -1
+            self._copy_to_slot(eid, slot)
+            self.slot_to_eid[slot] = eid
+            slot_map_cpu[eid] = slot
+
+        # In-place copy into fixed-address GPU maps -> 0 CUDA-graph recaptures!
+        sm = torch.tensor(slot_map_cpu, dtype=torch.int32)
+        self.slot_map.copy_(sm, non_blocking=True)
+        cm = torch.tensor([-1 if s >= 0 else i for i, s in enumerate(slot_map_cpu)], dtype=torch.int32)
+        self.cold_map.copy_(cm, non_blocking=True)
+        self.rebalances += 1
+        return True
 
     def _copy_to_slot(self, eid: int, slot: int) -> None:
         self.vram_w13[slot].copy_(self.layer.w13_weight[eid], non_blocking=True)
@@ -277,7 +326,13 @@ class _LayerHotExpertCache:
             slot_map_cpu[eid] = slot
 
         if dirty:
-            self.slot_map.copy_(torch.tensor(slot_map_cpu, dtype=torch.int32), non_blocking=True)
+            sm = torch.tensor(slot_map_cpu, dtype=torch.int32)
+            self.slot_map.copy_(sm, non_blocking=True)
+            cm = torch.tensor(
+                [-1 if s >= 0 else i for i, s in enumerate(slot_map_cpu)],
+                dtype=torch.int32,
+            )
+            self.cold_map.copy_(cm, non_blocking=True)
 
     def prefetch_cold_candidates(self, candidate_eids: list[int], prefetch_stream: torch.cuda.Stream) -> None:
         """Asynchronously stage predicted cold experts into `[hot_slots .. total_slots - 1]` on `prefetch_stream`."""
@@ -308,20 +363,40 @@ class _LayerHotExpertCache:
 class _HotLayerProxy:
     """Zero-copy attribute proxy presenting VRAM hot + staging slabs to vLLM's `quant_method.apply()`."""
 
-    def __init__(self, orig_layer: torch.nn.Module, cache: _LayerHotExpertCache) -> None:
+    def __init__(self, orig_layer: torch.nn.Module, cache: _LayerHotExpertCache, use_expert_map: bool = False) -> None:
         object.__setattr__(self, "_orig", orig_layer)
         object.__setattr__(self, "_cache", cache)
+        object.__setattr__(self, "_use_expert_map", use_expert_map)
 
     def __getattr__(self, name: str):
         cache: _LayerHotExpertCache = object.__getattribute__(self, "_cache")
+        use_em: bool = object.__getattribute__(self, "_use_expert_map")
         if name == "w13_weight":
             return cache.vram_w13
         if name == "w2_weight":
             return cache.vram_w2
         if name in cache.vram_scales:
             return cache.vram_scales[name]
-        if name in ("local_num_experts", "global_num_experts"):
+        if name == "local_num_experts":
             return cache.total_slots
+        if name == "global_num_experts":
+            return cache.num_experts if use_em else cache.total_slots
+        if name == "expert_map" and use_em:
+            return cache.slot_map
+        return getattr(object.__getattribute__(self, "_orig"), name)
+
+
+class _ColdLayerProxy:
+    """Zero-copy attribute proxy presenting UVA cold experts via native vLLM `expert_map` (-1 skips hot)."""
+
+    def __init__(self, orig_layer: torch.nn.Module, cache: _LayerHotExpertCache) -> None:
+        object.__setattr__(self, "_orig", orig_layer)
+        object.__setattr__(self, "_cache", cache)
+
+    def __getattr__(self, name: str):
+        cache: _LayerHotExpertCache = object.__getattribute__(self, "_cache")
+        if name == "expert_map":
+            return cache.cold_map
         return getattr(object.__getattribute__(self, "_orig"), name)
 
 
@@ -355,6 +430,7 @@ def _install_vllm_runtime_hooks() -> bool:
     runner_order: list[torch.nn.Module] = []
     runner_index: dict[int, int] = {}
     prefetch_stream_holder: list[torch.cuda.Stream | None] = [None]
+    lookahead_max_tokens = int(os.environ.get("EXPERTFLOW_LOOKAHEAD_MAX_TOKENS", "8"))
 
     # 2. Patch MoERunner._forward_impl to fire Zero-Training Lookahead for layer l+1 on `prefetch_stream`
     if stage_slots > 0 and not getattr(MoERunner, "_expertflow_patched", False):
@@ -374,9 +450,9 @@ def _install_vllm_runtime_hooks() -> bool:
                 runner_index[rid] = idx
                 runner_order.append(self)
 
-            # Fire async l -> l+1 Zero-Training Lookahead on `prefetch_stream` BEFORE layer l computes!
+            # Fire async l -> l+1 Zero-Training Lookahead on `prefetch_stream` ONLY for low-batch (c <= 8)
             if (
-                hidden_states.shape[0] <= max_decode_tokens
+                hidden_states.shape[0] <= lookahead_max_tokens
                 and idx + 1 < len(runner_order)
                 and not torch.cuda.is_current_stream_capturing()
             ):
@@ -414,7 +490,7 @@ def _install_vllm_runtime_hooks() -> bool:
     if hot_slots > 0 and not getattr(RoutedExperts, "_expertflow_patched", False):
         orig_forward_modular = RoutedExperts.forward_modular
 
-        def _ef_forward_modular(
+        def _ef_run_split_hot_cold(
             self,
             x: torch.Tensor,
             topk_weights: torch.Tensor,
@@ -422,22 +498,6 @@ def _install_vllm_runtime_hooks() -> bool:
             shared_experts=None,
             shared_experts_input=None,
         ):
-            w13 = getattr(self, "w13_weight", None)
-            if (
-                w13 is None
-                or not getattr(w13, "_vllm_is_uva_offloaded", False)
-                or x.shape[0] > max_decode_tokens
-                or torch.cuda.is_current_stream_capturing()
-            ):
-                return orig_forward_modular(
-                    self,
-                    x=x,
-                    topk_weights=topk_weights,
-                    topk_ids=topk_ids,
-                    shared_experts=shared_experts,
-                    shared_experts_input=shared_experts_input,
-                )
-
             cache = getattr(self, "_expertflow_hot_cache", None)
             if cache is False:
                 return orig_forward_modular(
@@ -449,6 +509,7 @@ def _install_vllm_runtime_hooks() -> bool:
                     shared_experts_input=shared_experts_input,
                 )
             if cache is None:
+                w13 = self.w13_weight
                 free_b, _ = torch.cuda.mem_get_info(w13.device)
                 per_slot_b = (
                     int(w13[0].numel()) * w13.element_size()
@@ -511,6 +572,9 @@ def _install_vllm_runtime_hooks() -> bool:
             # Steady-state Split Hot+Staged / Cold execution:
             mapped = cache.slot_map[topk_ids.to(torch.int64)]
             hot_mask = mapped >= 0
+            if os.environ.get("EXPERTFLOW_TRACK_STATS", "0") == "1":
+                cache.steady_total_calls += int(hot_mask.numel())
+                cache.steady_hot_calls += int(hot_mask.sum().item())
             hot_weights = torch.where(hot_mask, topk_weights, torch.zeros_like(topk_weights))
             hot_ids = mapped.clamp(min=0).to(dtype=topk_ids.dtype)
 
@@ -540,6 +604,126 @@ def _install_vllm_runtime_hooks() -> bool:
                 if isinstance(out, torch.Tensor) and isinstance(out_cold, torch.Tensor):
                     out = out.index_add(0, cold_tok_idx, out_cold.to(out.dtype))
             return out
+
+        def _ef_forward_modular(
+            self,
+            x: torch.Tensor,
+            topk_weights: torch.Tensor,
+            topk_ids: torch.Tensor,
+            shared_experts=None,
+            shared_experts_input=None,
+        ):
+            w13 = getattr(self, "w13_weight", None)
+            if w13 is None or not getattr(w13, "_vllm_is_uva_offloaded", False):
+                return orig_forward_modular(
+                    self,
+                    x=x,
+                    topk_weights=topk_weights,
+                    topk_ids=topk_ids,
+                    shared_experts=shared_experts,
+                    shared_experts_input=shared_experts_input,
+                )
+
+            full_cg = os.environ.get("EXPERTFLOW_FULL_CG", "1") == "1"
+            lfu_enabled = os.environ.get("EXPERTFLOW_LIVE_LFU", "1") == "1"
+
+            # Prefill path (x.shape[0] > max_decode_tokens): runs outside decode CUDA Graph.
+            # Opportunistically harvest real routing frequencies and rebalance hot slots IN-PLACE!
+            if x.shape[0] > max_decode_tokens:
+                cache = getattr(self, "_expertflow_hot_cache", None)
+                if (
+                    lfu_enabled
+                    and isinstance(cache, _LayerHotExpertCache)
+                    and not torch.cuda.is_current_stream_capturing()
+                    and cache.rebalances < int(os.environ.get("EXPERTFLOW_MAX_REBALANCES", "4"))
+                ):
+                    cache.record_lfu_and_rebalance(topk_ids, min_tokens=16, rebalance_every=1)
+                return orig_forward_modular(
+                    self,
+                    x=x,
+                    topk_weights=topk_weights,
+                    topk_ids=topk_ids,
+                    shared_experts=shared_experts,
+                    shared_experts_input=shared_experts_input,
+                )
+
+            if full_cg:
+                cache = getattr(self, "_expertflow_hot_cache", None)
+                if cache is None and not torch.cuda.is_current_stream_capturing():
+                    free_b, _ = torch.cuda.mem_get_info(w13.device)
+                    per_slot_b = (
+                        int(w13[0].numel()) * w13.element_size()
+                        + int(self.w2_weight[0].numel()) * self.w2_weight.element_size()
+                    )
+                    reserve_b = int(float(os.environ.get("EXPERTFLOW_VRAM_RESERVE_GIB", "1.5")) * (1024**3))
+                    avail_slots = max(0, (free_b - reserve_b) // max(1, per_slot_b))
+                    use_hot = min(hot_slots, max(0, avail_slots))
+                    if use_hot >= 16:
+                        try:
+                            cache = _LayerHotExpertCache(self, hot_slots=use_hot, stage_slots=0)
+                            # Pre-populate [0 .. use_hot - 1] immediately before CUDA graph capture!
+                            cache.ensure_experts(list(range(use_hot)))
+                            self._expertflow_hot_cache = cache
+                            self._expertflow_proxy = _HotLayerProxy(self, cache, use_expert_map=True)
+                            self._expertflow_cold_proxy = _ColdLayerProxy(self, cache)
+                        except torch.OutOfMemoryError:
+                            torch.cuda.empty_cache()
+                            self._expertflow_hot_cache = False
+                            cache = False
+                    else:
+                        self._expertflow_hot_cache = False
+                        cache = False
+
+                if isinstance(cache, _LayerHotExpertCache):
+                    # Also harvest LFU from medium-batch prefill prompts (e.g. 16..128 tokens) outside CG capture
+                    if (
+                        lfu_enabled
+                        and not torch.cuda.is_current_stream_capturing()
+                        and x.shape[0] >= 16
+                        and cache.rebalances < int(os.environ.get("EXPERTFLOW_MAX_REBALANCES", "4"))
+                    ):
+                        cache.record_lfu_and_rebalance(topk_ids, min_tokens=16, rebalance_every=1)
+                    # ZERO-SYNC FULL CUDA GRAPH PATH: native vLLM `expert_map` (-1 skips non-resident experts!)
+                    out_hot = self.quant_method.apply(
+                        layer=self._expertflow_proxy,
+                        x=x,
+                        topk_weights=topk_weights,
+                        topk_ids=topk_ids,
+                        shared_experts=shared_experts,
+                        shared_experts_input=shared_experts_input,
+                    )
+                    out_cold = self.quant_method.apply(
+                        layer=self._expertflow_cold_proxy,
+                        x=x,
+                        topk_weights=topk_weights,
+                        topk_ids=topk_ids,
+                        shared_experts=None,
+                        shared_experts_input=None,
+                    )
+                    if isinstance(out_hot, torch.Tensor) and isinstance(out_cold, torch.Tensor):
+                        return out_hot + out_cold
+                    if isinstance(out_hot, tuple) and len(out_hot) == 2 and isinstance(out_cold, torch.Tensor):
+                        return (out_hot[0], out_hot[1] + out_cold)
+                    return out_hot
+
+            if torch.cuda.is_current_stream_capturing():
+                return orig_forward_modular(
+                    self,
+                    x=x,
+                    topk_weights=topk_weights,
+                    topk_ids=topk_ids,
+                    shared_experts=shared_experts,
+                    shared_experts_input=shared_experts_input,
+                )
+
+            return _ef_run_split_hot_cold(
+                self,
+                x=x,
+                topk_weights=topk_weights,
+                topk_ids=topk_ids,
+                shared_experts=shared_experts,
+                shared_experts_input=shared_experts_input,
+            )
 
         RoutedExperts.forward_modular = _ef_forward_modular  # type: ignore[method-assign]
         RoutedExperts._expertflow_patched = True  # type: ignore[attr-defined]

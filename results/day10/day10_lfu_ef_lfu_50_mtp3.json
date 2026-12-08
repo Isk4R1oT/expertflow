@@ -1,0 +1,11 @@
+{
+  "tag": "ef_lfu_50_mtp3",
+  "hot": 128,
+  "vram_pct": 50.0,
+  "mtp": 3,
+  "c1_tok_s": 32.62,
+  "c1_s": 7.85,
+  "c30_tok_s": 111.29,
+  "c30_s": 69.01,
+  "sample": "- PagedAttention: page-level virtual-to-physical mapping, TLB behavior, and how it improves memory utilization compared to naive tensor-continuous allocation.\n- Continuous batching"
+}

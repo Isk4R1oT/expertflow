@@ -1,0 +1,8 @@
+{
+  "tag": "ef_cg_85_mtp3",
+  "hot": 218,
+  "mtp": 3,
+  "c1_tok_s": 65.14,
+  "c30_tok_s": 272.61,
+  "sample": "- PagedAttention: KV cache management, page table, page size, page table size, page table lookup cost, page table size formula, page table lookup cost formula\n- Continuous batching"
+}

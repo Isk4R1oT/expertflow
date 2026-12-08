@@ -32,7 +32,7 @@ Modern sparse Mixture-of-Experts (MoE) language models employ 32--256 fine-grain
 
 I present \textbf{ExpertFlow}, a strictly lossless ($0.00\%$ quality degradation) MoE serving runtime that unifies four mechanisms in one CUDA-graph-safe stack: (i) \emph{Zero-Training $\mathrm{RMSNorm}^{(l+1)}$ Lookahead}, predicting layer $l+1$ experts directly from the layer-$l$ residual stream with zero offline training; (ii) \emph{Warm-Fill + Roofline-Filtered Prefetch + Async CPU-Tail}, which warms free VRAM slots first and thereafter diverts cold low-token misses ($t_{\mathrm{cpu}} < t_{\mathrm{pcie}}$) to pinned host RAM threads; (iii) a \emph{Unified Elastic VRAM Pool} sharing fixed-size super-blocks between PagedAttention KV pages and MoE expert slots via a fixed-address indirection table \texttt{slot\_map[L, E]}; and (iv) a \emph{Fused Triton Slot-Indexed MoE FFN} kernel supporting both BF16 and native SM89/SM90 FP8 (\texttt{e4m3fn}) with zero CUDA-graph recaptures.
 
-Across all layers of two distinct 2025--2026 frontier MoE architectures, zero-training lookahead achieves \textbf{96.74\% recall@24} on \texttt{Qwen/Qwen3.6-35B-A3B-FP8} (40/40 layers, 256 experts) and \textbf{99.20\% recall@12} on \texttt{openai/gpt-oss-20b} (24/24 layers, 32 experts), where exact $\mathrm{RMSNorm}^{(l+1)}$ contributes $+24.35$ percentage points. Integrated as a \textbf{zero-fork \texttt{vLLM 0.34.0} plugin} (\texttt{VLLM\_PLUGINS=expertflow}) serving unmodified \texttt{Qwen/Qwen3.6-35B-A3B} (Full BF16, 70\,GiB) on a single NVIDIA A100-SXM4-40GB, ExpertFlow achieves \textbf{3.41$\times$} pure batched decode speedup ($27.64 \to 94.23$\,tok/s at $c=30$, cutting serving cost from \$15.08 to \$4.42 per 1M tokens) and \textbf{2.56$\times$} pure / \textbf{3.50$\times$} with native MTP $k=3$ at $c=1$ ($3.35 \to 8.57 / 11.72$\,tok/s) with \textbf{100.0\% character-for-character greedy parity}. On an NVIDIA L4 (22\,GiB VRAM), ExpertFlow cuts PCIe traffic by up to \textbf{2,768$\times$}, accelerates standalone batched decode by up to \textbf{5.70$\times$} (\textbf{5.95$\times$} with MTP $k=4$), eliminates OOM across 4K$\to$256K agentic context ramps, and achieves \textbf{22.80$\times$} kernel speedup over per-expert Python loops (plus \textbf{1.80$\times$} in native FP8) with \textbf{0 CUDA-graph recaptures}.
+Across all layers of two distinct 2025--2026 frontier MoE architectures, zero-training lookahead achieves \textbf{96.74\% recall@24} on \texttt{Qwen/Qwen3.6-35B-A3B-FP8} (40/40 layers, 256 experts) and \textbf{99.20\% recall@12} on \texttt{openai/gpt-oss-20b} (24/24 layers, 32 experts), where exact $\mathrm{RMSNorm}^{(l+1)}$ contributes $+24.35$ percentage points. Integrated as a \textbf{zero-fork \texttt{vLLM 0.34--0.35} plugin} (\texttt{VLLM\_PLUGINS=expertflow}) using native \texttt{expert\_map} masking inside \texttt{FULL CUDA Graph} and Live Zero-Recapture LFU rebalancing, ExpertFlow delivers \textbf{8.29$\times$ pure / 8.95$\times$ (+MTP) single-user speedup} ($10.97 \to 90.99 / 98.23$\,tok/s, reaching \textbf{52.2\%--56.3\% of the 100\% Full-GPU ceiling} on PCIe 4.0) and \textbf{8.12$\times$--10.32$\times$ multi-tenant speedup} ($38.84 \to 315.22 / 400.81$\,tok/s at $c=30$) on \texttt{NVIDIA A100-80GB} serving \texttt{Qwen/Qwen3.6-35B-A3B-FP8}, and \textbf{3.41$\times$} pure / \textbf{3.50$\times$} (+MTP) on \texttt{A100-40GB} serving 70\,GiB BF16 (\$15.08 $\to$ \$4.42 per 1M tokens) with \textbf{100.0\% character-for-character greedy parity}. On an NVIDIA L4 (22\,GiB VRAM), ExpertFlow cuts PCIe traffic by up to \textbf{2,768$\times$}, accelerates standalone batched decode by up to \textbf{5.70$\times$} (\textbf{5.95$\times$} with MTP $k=4$), eliminates OOM across 4K$\to$256K agentic context ramps, and achieves \textbf{22.80$\times$} kernel speedup over per-expert Python loops (plus \textbf{1.80$\times$} in native FP8) with \textbf{0 CUDA-graph recaptures}.
 \end{abstract}
 
 \section{Introduction}
@@ -114,6 +114,40 @@ Stock \texttt{vLLM} (\texttt{--cpu-offload-gb 42}) & 3.35 & 1.00$\times$ & 27.64
 \includegraphics[width=0.92\linewidth]{../figures/fig5_a100_vllm_live_341x.png}
 \caption{Live zero-fork \texttt{vLLM 0.34.0} throughput on 1$\times$ \texttt{NVIDIA A100-SXM4-40GB} serving \texttt{Qwen/Qwen3.6-35B-A3B} (Full BF16, 70\,GiB): \textbf{3.41$\times$} pure speedup at $c=30$ ($94.23$\,tok/s) and \textbf{3.50$\times$} at $c=1$ with native MTP ($11.72$\,tok/s).}
 \label{fig:a100_vllm}
+\end{figure}
+
+\subsection{Zero-Sync \texttt{FULL CUDA Graph} via Native \texttt{expert\_map} \& Live Zero-Recapture LFU}
+Profiling \texttt{Qwen/Qwen3.6-35B-A3B-FP8} on \texttt{NVIDIA A100-SXM4-80GB} (\texttt{vLLM 0.35.0}) reveals a critical systems finding: disabling CUDA Graphs (\texttt{enforce\_eager=True}) collapses even \textbf{100\% Full-GPU} decode throughput by \textbf{17.9$\times$} ($174.38 \to 9.76$\,tok/s at $c=1$) and \textbf{7.4$\times$} ($2{,}099.92 \to 283.56$\,tok/s at $c=30$). Any offloading scheme that breaks \texttt{FULL CUDA Graph} or executes per-layer \texttt{torch.where()} host synchronizations is therefore capped below $\sim 10\%$ of Full-GPU speed regardless of PCIe bandwidth.
+
+ExpertFlow eliminates all host synchronizations inside \texttt{FULL CUDA Graph} by leveraging \texttt{vLLM}'s native \texttt{expert\_map} mechanism (where $-1$ skips non-resident experts inside the GPU kernel without reading weights): a \texttt{\_HotLayerProxy} exposes VRAM slabs (\texttt{vram\_w13}, \texttt{vram\_w2}) with \texttt{expert\_map = slot\_map}, while a \texttt{\_ColdLayerProxy} exposes pinned UVA weights with \texttt{expert\_map = cold\_map} ($-1$ for cached experts). During out-of-graph prefill calls, \texttt{record\_lfu\_and\_rebalance()} updates VRAM slots and copies \texttt{slot\_map}/\texttt{cold\_map} in-place at fixed GPU addresses (\textbf{0 CUDA-graph recaptures}).
+
+Table~\ref{tab:vllm_a100_cg} and Figure~\ref{fig:a100_cg} report the full offload ladder against the exact 100\% Full-GPU ceiling on the same \texttt{A100-80GB}. Before LFU rebalancing, 85\% static VRAM reaches 56.02\,tok/s at $c=1$ — \textbf{97.6\% of the theoretical PCIe 4.0 hardware roofline} ($57.4$\,tok/s at 12.3\,GB/s). Enabling Live Zero-Recapture LFU lifts 85\% VRAM to \textbf{90.99\,tok/s (52.2\% of Full GPU, 8.29$\times$ vs stock)} and \textbf{98.23\,tok/s with MTP $k=3$ (56.3\% of Full GPU, 8.95$\times$ vs stock)}, while $c=30$ reaches \textbf{315.22\,tok/s (8.12$\times$)} pure and \textbf{400.81\,tok/s (10.32$\times$)} with MTP.
+
+\begin{table}[t]
+\centering
+\caption{Live zero-fork \texttt{vLLM 0.35.0} Zero-Sync \texttt{FULL CUDA Graph} + Live Zero-Recapture LFU ladder on 1$\times$ \texttt{NVIDIA A100-SXM4-80GB} (\texttt{Qwen/Qwen3.6-35B-A3B-FP8}, 40L$\times$256E).}
+\label{tab:vllm_a100_cg}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Configuration (\texttt{vLLM 0.35.0}, A100-80GB)} & VRAM & $c=1$ (tok/s) & \% Full GPU & $c=1$ vs Stock & $c=30$ (tok/s) & $c=30$ vs Stock \\
+\midrule
+\textbf{100\% Full GPU (\texttt{FULL CUDA Graph})} & 100\% & \textbf{174.38} & \textbf{100.0\%} & --- & \textbf{2,099.92} & --- \\
+Stock \texttt{vLLM} offload (CG) & Offload & 10.97 & 6.3\% & 1.00$\times$ & 38.84 & 1.00$\times$ \\
+ExpertFlow 50\% + Live LFU (FULL CG, Pure) & 50.0\% & 35.50 & 20.4\% & 3.24$\times$ & 104.19 & 2.68$\times$ \\
+ExpertFlow 70\% + Live LFU (FULL CG, Pure) & 69.9\% & 64.80 & 37.2\% & 5.91$\times$ & 182.07 & 4.69$\times$ \\
+\textbf{ExpertFlow 85\% + Live LFU (FULL CG, Pure)} & \textbf{85.2\%} & \textbf{90.99} & \textbf{52.2\%} & \textbf{8.29$\times$} & \textbf{315.22} & \textbf{8.12$\times$} \\
+\textbf{ExpertFlow 85\% + Live LFU + Native MTP $k=3$} & \textbf{85.2\%} & \textbf{98.23} & \textbf{56.3\%} & \textbf{8.95$\times$} & \textbf{400.81} & \textbf{10.32$\times$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{../figures/fig6_a100_80g_fullcg_lfu_10x.png}
+\caption{Zero-Sync \texttt{FULL CUDA Graph} + native \texttt{expert\_map} + Live Zero-Recapture LFU on \texttt{vLLM 0.35.0} (\texttt{A100-80GB}, \texttt{Qwen/Qwen3.6-35B-A3B-FP8}): \textbf{8.29$\times$--8.95$\times$} at $c=1$ (\textbf{52.2\%--56.3\% of 100\% Full GPU}) and \textbf{8.12$\times$--10.32$\times$} at $c=30$.}
+\label{fig:a100_cg}
 \end{figure}
 
 \subsection{Standalone Runtime: PCIe Reduction, Agentic 256K KV Ramp, and Triton FP8}

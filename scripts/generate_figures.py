@@ -199,10 +199,58 @@ def fig5_a100_vllm_live() -> None:
     plt.close(fig)
 
 
+def fig6_a100_80g_fullcg_lfu() -> None:
+    d10 = RES / "day10"
+    if not (d10 / "day10_lfu_ef_lfu_85_mtp3.json").exists():
+        return
+    r50 = json.loads((d10 / "day10_lfu_ef_lfu_50_mtp0.json").read_text())
+    r70 = json.loads((d10 / "day10_lfu_ef_lfu_70_mtp0.json").read_text())
+    r85 = json.loads((d10 / "day10_lfu_ef_lfu_85_mtp0.json").read_text())
+    r85m = json.loads((d10 / "day10_lfu_ef_lfu_85_mtp3.json").read_text())
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.3))
+    labels = ["Stock vLLM\nOffload (CG)", "ExpertFlow\n50% + LFU", "ExpertFlow\n70% + LFU", "ExpertFlow\n85% + LFU", "ExpertFlow\n85% + MTP3"]
+    colors = ["#7f8c8d", "#3498db", "#2980b9", "#27ae60", "#1e8449"]
+
+    # Left: c=1 interactive (with 100% Full GPU reference line)
+    c1_vals = [10.97, r50["c1_tok_s"], r70["c1_tok_s"], r85["c1_tok_s"], r85m["c1_tok_s"]]
+    bars1 = ax1.bar(labels, c1_vals, color=colors, width=0.58)
+    ax1.axhline(174.38, color="#e74c3c", linestyle="--", linewidth=1.6, label="100% Full GPU (174.4 tok/s)")
+    for b, v in zip(bars1, c1_vals):
+        mult = v / c1_vals[0]
+        lbl = f"{v:.1f}\n({mult:.1f}×)" if mult > 1.1 else f"{v:.1f}"
+        ax1.text(b.get_x() + b.get_width() / 2, v + 3.0, lbl, ha="center", va="bottom", fontweight="bold", fontsize=8.5)
+    ax1.set_title("Interactive Decode (c=1, 256 toks)")
+    ax1.set_ylabel("Decode Throughput (tok/s)")
+    ax1.set_ylim(0, 200)
+    ax1.legend(loc="upper left", fontsize=8.5)
+
+    # Right: c=30 service throughput
+    c30_vals = [38.84, r50["c30_tok_s"], r70["c30_tok_s"], r85["c30_tok_s"], r85m["c30_tok_s"]]
+    bars2 = ax2.bar(labels, c30_vals, color=colors, width=0.58)
+    for b, v in zip(bars2, c30_vals):
+        mult = v / c30_vals[0]
+        lbl = f"{v:.1f}\n({mult:.1f}×)" if mult > 1.1 else f"{v:.1f}"
+        ax2.text(b.get_x() + b.get_width() / 2, v + 8.0, lbl, ha="center", va="bottom", fontweight="bold", fontsize=8.5)
+    ax2.set_title("Multi-Tenant Service (c=30, 7,680 toks)")
+    ax2.set_ylabel("Aggregate Decode Throughput (tok/s)")
+    ax2.set_ylim(0, max(c30_vals) * 1.25)
+
+    fig.suptitle(
+        "Zero-Sync FULL CUDA Graph + Native expert_map + Live LFU on vLLM 0.35.0 (A100-80GB, Qwen3.6-35B-A3B-FP8)",
+        fontsize=11.0,
+        fontweight="bold",
+    )
+    fig.tight_layout()
+    fig.savefig(OUT / "fig6_a100_80g_fullcg_lfu_10x.png")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     fig1_lookahead()
     fig2_batch_scaling_v4()
     fig3_elastic_kv_ramp()
     fig4_triton_cuda_graph()
     fig5_a100_vllm_live()
-    print("Generated 5 figures in", OUT)
+    fig6_a100_80g_fullcg_lfu()
+    print("Generated 6 figures in", OUT)

@@ -1,0 +1,11 @@
+{
+  "tag": "ef_lfu_70_mtp0",
+  "hot": 179,
+  "vram_pct": 69.9,
+  "mtp": 0,
+  "c1_tok_s": 64.8,
+  "c1_s": 3.95,
+  "c30_tok_s": 182.07,
+  "c30_s": 42.18,
+  "sample": "- How KV cache is structured and managed\n- PagedAttention's effect on memory layout and fragmentation\n- Continuous batching's effect on request scheduling and memory pressure\n- CUD"
+}

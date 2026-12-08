@@ -1,0 +1,25 @@
+{
+  "gpu": "NVIDIA A100-SXM4-80GB",
+  "mode": "expertflow",
+  "hot_slots": 179,
+  "stage_slots": 0,
+  "vram_expert_pct": 69.9,
+  "enforce_eager": true,
+  "mtp": 0,
+  "vllm_version": "0.35.0",
+  "model": "Qwen/Qwen3.6-35B-A3B-FP8",
+  "load_s": 159.21,
+  "c1_decode_256": {
+    "tokens": 256,
+    "elapsed_s": 29.55,
+    "decode_tok_s": 8.66,
+    "sample": "1. How PagedAttention manages memory state and justifies its use over traditional attention functions.\n2. How continuous batching and CUDA graphs interact to mask latency.\n3. How M"
+  },
+  "c30_service_256": {
+    "num_users": 30,
+    "tokens": 5198,
+    "elapsed_s": 43.72,
+    "agg_decode_tok_s": 118.88,
+    "per_user_tok_s": 3.96
+  }
+}

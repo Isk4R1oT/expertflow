@@ -1,0 +1,11 @@
+{
+  "tag": "ef_lfu_70_mtp3",
+  "hot": 179,
+  "vram_pct": 69.9,
+  "mtp": 3,
+  "c1_tok_s": 63.93,
+  "c1_s": 4.0,
+  "c30_tok_s": 181.37,
+  "c30_s": 41.32,
+  "sample": "- How KV cache is split into GPU memory pages (e.g., 16KB pages)\n- Linked-list structure for LRU eviction\n- How continuous batching merges request queues\n- How CUDA graphs fuse ker"
+}

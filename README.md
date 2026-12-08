@@ -1,8 +1,8 @@
 # ExpertFlow
 
-**Zero-training, strictly lossless (`0.00%` quality degradation) MoE inference acceleration** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B` BF16/FP8, `openai/gpt-oss-20b`, `NVIDIA-Nemotron-3-Nano-30B-A3B-FP8`, `Qwen3-235B-A22B`) — shipping as a **zero-fork `vLLM 0.34.0` plugin (`VLLM_PLUGINS=expertflow`)** delivering **`3.41×` pure decode speedup (`27.64 → 94.23 tok/s`)** and **`3.50×` single-user speedup (`3.35 → 11.72 tok/s`)** on a single `NVIDIA A100-40GB`.
+**Zero-training, strictly lossless (`0.00%` quality degradation) MoE inference acceleration** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B` FP8/BF16, `openai/gpt-oss-20b`, `NVIDIA-Nemotron-3-Nano-30B-A3B-FP8`, `Qwen3-235B-A22B`) — shipping as a **zero-fork `vLLM 0.35.0` plugin (`VLLM_PLUGINS=expertflow`)** delivering up to **`8.29×–10.32×` live speedup over stock `vLLM` offload** (`90.99–98.23 tok/s` at `c=1` = **`52.2%–56.3%` of 100% Full-GPU speed**, `315.22–400.81 tok/s` at `c=30`) with **Zero-Sync `FULL CUDA Graph` + native `expert_map` + Live Zero-Recapture LFU**.
 
-![Live Zero-Fork vLLM 0.34.0 Speedup on 1x NVIDIA A100-40GB (3.41x Pure / 3.50x +MTP)](figures/fig5_a100_vllm_live_341x.png)
+![Zero-Sync FULL CUDA Graph + Live LFU on vLLM 0.35.0 (A100-80GB, 8.29x-10.32x)](figures/fig6_a100_80g_fullcg_lfu_10x.png)
 
 ## Why ExpertFlow?
 
@@ -18,7 +18,23 @@ Modern Sparse MoE models have **128–256 fine-grained experts per layer** (`30�
 
 ## Real Hardware Benchmarks
 
-### 1. Live Zero-Fork `vLLM 0.34.0` Plugin (`NVIDIA A100-SXM4-40GB`, `Qwen/Qwen3.6-35B-A3B` Full BF16, 70 GiB)
+### 1. Live Zero-Fork `vLLM 0.35.0` — Zero-Sync `FULL CUDA Graph` + Native `expert_map` + Live LFU (`NVIDIA A100-SXM4-80GB`, `Qwen/Qwen3.6-35B-A3B-FP8`)
+Sources: [`results/day9/`](results/day9/) & [`results/day10/`](results/day10/)
+
+Because `Qwen/Qwen3.6-35B-A3B-FP8` (`~35 GiB`) fits entirely inside an `A100-80GB`, we measure the **exact 100% Full-GPU ceiling** (`174.38 tok/s` at `c=1`, `2,099.92 tok/s` at `c=30`) on the exact same silicon and benchmark an offload ladder (`50%`, `70%`, `85%` experts in VRAM) using **Zero-Sync `FULL CUDA Graph`** (`_HotLayerProxy.expert_map = slot_map`, `_ColdLayerProxy.expert_map = cold_map`, `0` `torch.where()`, `0` CPU syncs, `0` CUDA-graph recaptures on Live LFU rebalance):
+
+| Configuration (`vLLM 0.35.0`, 1× A100-80GB) | VRAM Experts | `c=1` (`tok/s`) | `% of Full GPU` | `c=1` vs Stock | `c=30` (`tok/s`) | `c=30` vs Stock |
+|---|---:|---:|---:|---:|---:|---:|
+| **`100% Full GPU (FULL CUDA Graph)`** | 100% | **174.38** | **100.0%** | — | **2,099.92** | — |
+| `Stock vLLM offload (CG)` | Offload | 10.97 | 6.3% | 1.00× | 38.84 | 1.00× |
+| `ExpertFlow 50% + Live LFU (FULL CG, Pure)` | 50.0% | **35.50** | **20.4%** | **3.24×** | **104.19** | **2.68×** |
+| `ExpertFlow 70% + Live LFU (FULL CG, Pure)` | 69.9% | **64.80** | **37.2%** | **5.91×** | **182.07** | **4.69×** |
+| **`ExpertFlow 85% + Live LFU (FULL CG, Pure)`** | **85.2%** | **90.99** | **52.2%** | **8.29×** | **315.22** | **8.12×** |
+| **`ExpertFlow 85% + Live LFU + Native MTP k=3`** | **85.2%** | **98.23** | **56.3%** | **8.95×** | **400.81** | **10.32×** |
+
+- **Why `FULL CUDA Graph` is a game-changer:** On 40-layer Gated DeltaNet `Qwen3.6`, disabling CUDA Graphs (`enforce_eager=True`) drops even `100% Full GPU` by **`17.9×`** (`174.38 → 9.76 tok/s` at `c=1`). Using `vLLM`'s native `expert_map` (`-1` skips non-resident experts inside GPU kernels) eliminates all host syncs and achieves **`97.6%` of the theoretical PCIe 4.0 hardware roofline** (`56.02` vs `57.4 tok/s` before LFU; **`90.99–98.23 tok/s`** after Live Zero-Recapture LFU).
+
+### 2. Live Zero-Fork `vLLM 0.34.0` Plugin (`NVIDIA A100-SXM4-40GB`, `Qwen/Qwen3.6-35B-A3B` Full BF16, 70 GiB)
 Sources: [`day8_a100_qwen36_bf16_baseline.json`](results/day8_a100_qwen36_bf16_baseline.json), [`day8_a100_qwen36_bf16_expertflow_h120_mtp0.json`](results/day8_a100_qwen36_bf16_expertflow_h120_mtp0.json), [`day8_a100_qwen36_bf16_expertflow_h112_mtp3.json`](results/day8_a100_qwen36_bf16_expertflow_h112_mtp3.json)
 
 Running unmodified **April 2026 `Qwen/Qwen3.6-35B-A3B` (Full BF16, 70 GiB, 40L × 256E)** on **1× `NVIDIA A100-SXM4-40GB`** via `EXPERTFLOW_ENABLE=1 VLLM_PLUGINS=expertflow` (Split Hot/Cold VRAM cache + expert-only UVA offload, `0` vLLM core edits):
