@@ -1,0 +1,18 @@
+{
+  "hardware": "Apple M5 (24 GB Unified Memory)",
+  "model": "mlx-community/Qwen3.6-35B-A3B-4bit",
+  "mode": "expertflow",
+  "hot_slots": 128,
+  "lookahead": false,
+  "nocache_ssd": false,
+  "load_s": 0.97,
+  "gen_tokens": 64,
+  "elapsed_s": 3.88,
+  "tok_s": 16.48,
+  "peak_metal_gib": 11.01,
+  "active_metal_gib": 10.79,
+  "um_hit_pct": 94.71,
+  "prefetch_hit_pct": 0.0,
+  "ssd_reads": 1276,
+  "sample": "1. PagedAttention: Memory management for KV cache\n2. CUDA graphs: Execution optimization\n3. Expert caching: Reducing MoE routing overhead\n\n<think>\nHere's a thinking process:\n\n1.  **Understand User Request:**\n   - **Role:** Expert distribute"
+}

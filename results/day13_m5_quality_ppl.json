@@ -1,0 +1,18 @@
+{
+  "all_2bit_0_hot": {
+    "nll": 3.7349,
+    "ppl": 41.883
+  },
+  "asym_4bit_64_cold_2bit": {
+    "nll": 3.5633,
+    "ppl": 35.279
+  },
+  "asym_4bit_96_cold_2bit": {
+    "nll": 3.5336,
+    "ppl": 34.249
+  },
+  "exact_4bit_reference": {
+    "nll": 3.3378,
+    "ppl": 28.158
+  }
+}

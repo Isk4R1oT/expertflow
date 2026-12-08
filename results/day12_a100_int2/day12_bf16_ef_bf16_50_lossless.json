@@ -1,0 +1,10 @@
+{
+  "tag": "ef_bf16_50_lossless",
+  "hot": 128,
+  "int2": 0,
+  "c1_tok_s": 21.17,
+  "c1_s": 12.09,
+  "c30_tok_s": 75.75,
+  "c30_s": 101.39,
+  "sample": "- PagedAttention: KV cache management, page table, page size, and how it reduces memory fragmentation.\n- Continuous batching: request scheduling, token-level scheduling, and how it overlaps compute and memory.\n- CUDA graphs: static graph capture, warm-up, and "
+}

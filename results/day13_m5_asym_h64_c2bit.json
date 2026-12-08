@@ -1,0 +1,13 @@
+{
+  "hardware": "Apple M5 (24 GB Unified Memory)",
+  "model": "mlx-community/Qwen3.6-35B-A3B-4bit",
+  "engine": "ExpertFlow-MLX Asymmetric Hot-4bit (64/256) + Cold-2bit",
+  "load_s": 7.2,
+  "gen_tokens": 128,
+  "elapsed_s": 3.25,
+  "tok_s": 39.33,
+  "peak_metal_gib": 12.8,
+  "active_metal_gib": 12.54,
+  "ssd_reads": 0,
+  "sample": "- PagedAttention: KV cache management\n- CUDA graphs: Execution graph optimization\n- Mixture-of-Experts (MoE) expert caching: Pre-computed expert weights\n\n<think>\nHere's a thinking process that leads to the explanation of how PagedAttention,"
+}

@@ -1,0 +1,13 @@
+{
+  "hardware": "Apple M5 (24 GB Unified Memory)",
+  "model": "mlx-community/Qwen3.6-35B-A3B-4bit",
+  "engine": "ExpertFlow-MLX Asymmetric Hot-4bit (96/256) + Cold-2bit",
+  "load_s": 7.39,
+  "gen_tokens": 128,
+  "elapsed_s": 3.4,
+  "tok_s": 37.66,
+  "peak_metal_gib": 13.61,
+  "active_metal_gib": 13.48,
+  "ssd_reads": 0,
+  "sample": "- PagedAttention: Optimizes memory allocation for attention heads\n- CUDA graphs: Optimizes kernel execution\n- Mixture-of-Experts (MoE) expert caching: Reduces computation by caching expert activations\n\n<think>\nHere's a thinking process:\n\n1."
+}

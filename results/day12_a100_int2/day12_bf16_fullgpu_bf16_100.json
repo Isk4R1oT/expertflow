@@ -1,0 +1,11 @@
+{
+  "tag": "fullgpu_bf16_100",
+  "mode": "fullgpu",
+  "hot": 256,
+  "int2": 0,
+  "c1_tok_s": 154.87,
+  "c1_s": 1.65,
+  "c30_tok_s": 1636.81,
+  "c30_s": 4.69,
+  "sample": "- PagedAttention: KV cache management, page table, page size, and how it reduces memory fragmentation.\n- Continuous batching: request scheduling, token-level scheduling, and how it overlaps compute and memory.\n- CUDA graphs: static graph capture, warm-up, and "
+}

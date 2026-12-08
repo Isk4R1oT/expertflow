@@ -1,0 +1,10 @@
+{
+  "tag": "ef_bf16_70_asym_int2",
+  "hot": 179,
+  "int2": 1,
+  "c1_tok_s": 83.22,
+  "c1_s": 3.08,
+  "c30_tok_s": 261.45,
+  "c30_s": 29.37,
+  "sample": "- PagedAttention: KV cache management, page size, page table, page faults, and how it enables dynamic batching.\n- Continuous batching: request scheduling, prefill/decode phases, and how it interacts with PagedAttention.\n- CUDA graphs: static graph capture, war"
+}

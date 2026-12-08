@@ -1,0 +1,10 @@
+{
+  "tag": "ef_bf16_50_asym_int2",
+  "hot": 128,
+  "int2": 1,
+  "c1_tok_s": 58.21,
+  "c1_s": 4.4,
+  "c30_tok_s": 134.78,
+  "c30_s": 56.98,
+  "sample": "1. Memory layout of KV cache (PagedAttention)\n2. Physical vs logical block mapping\n3. Free list management\n4. Continuous batching (request scheduling)\n5. CUDA graph capture and replay\n6. MoE expert caching (routing, load balancing, and caching)\n7. Edge cases: "
+}

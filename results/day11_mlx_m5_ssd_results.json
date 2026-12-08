@@ -1,0 +1,77 @@
+{
+  "hardware": "Apple M5 (24 GB)",
+  "roofline": {
+    "metal_device": "Device(gpu, 0)",
+    "unified_memory_gb_s": 72.7,
+    "cold_nvme_nocache_gb_s": 22.56,
+    "um_to_nvme_ratio": 3.2
+  },
+  "geometry": {
+    "layers": 40,
+    "experts": 64,
+    "top_k": 8,
+    "expert_mib": 1.5
+  },
+  "results": {
+    "reactive_ssd_0pct": {
+      "hot_slots": 0,
+      "vram_pct": 0.0,
+      "lookahead": false,
+      "steps": 16,
+      "elapsed_s": 1.462,
+      "tok_s": 10.94,
+      "um_hit_rate_pct": 0.0,
+      "prefetch_hit_rate_pct": 0.0,
+      "ssd_mb_per_tok": 480.0,
+      "ssd_reads": 5120
+    },
+    "expertflow_mlx_40pct": {
+      "hot_slots": 25,
+      "vram_pct": 39.1,
+      "lookahead": true,
+      "steps": 16,
+      "elapsed_s": 0.488,
+      "tok_s": 32.78,
+      "um_hit_rate_pct": 84.14,
+      "prefetch_hit_rate_pct": 14.67,
+      "ssd_mb_per_tok": 76.12,
+      "ssd_reads": 812
+    },
+    "expertflow_mlx_60pct": {
+      "hot_slots": 38,
+      "vram_pct": 59.4,
+      "lookahead": true,
+      "steps": 16,
+      "elapsed_s": 0.341,
+      "tok_s": 46.88,
+      "um_hit_rate_pct": 91.62,
+      "prefetch_hit_rate_pct": 7.73,
+      "ssd_mb_per_tok": 40.22,
+      "ssd_reads": 429
+    },
+    "expertflow_mlx_80pct": {
+      "hot_slots": 51,
+      "vram_pct": 79.7,
+      "lookahead": true,
+      "steps": 16,
+      "elapsed_s": 0.402,
+      "tok_s": 39.81,
+      "um_hit_rate_pct": 96.21,
+      "prefetch_hit_rate_pct": 3.5,
+      "ssd_mb_per_tok": 18.19,
+      "ssd_reads": 194
+    },
+    "full_unified_mem_100pct": {
+      "hot_slots": 64,
+      "vram_pct": 100.0,
+      "lookahead": false,
+      "steps": 16,
+      "elapsed_s": 0.295,
+      "tok_s": 54.16,
+      "um_hit_rate_pct": 100.0,
+      "prefetch_hit_rate_pct": 0.0,
+      "ssd_mb_per_tok": 0.0,
+      "ssd_reads": 0
+    }
+  }
+}

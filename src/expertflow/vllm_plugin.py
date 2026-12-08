@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from typing import Any
 
 import torch
 
@@ -232,6 +233,54 @@ class _LayerHotExpertCache:
         self.lfu_counts = torch.zeros((self.num_experts,), dtype=torch.int64, device=self.device)
         self.lfu_updates = 0
         self.rebalances = 0
+        self.cold_int2: Any = None
+        self._cold_int2_pinned_refs: list[torch.Tensor] = []
+
+    def init_cold_int2(self, group_size: int = 128) -> bool:
+        """Pack cold expert weights into 2-bit pinned UVA (7.11x smaller than BF16) for FULL CG Triton cold path."""
+        w13 = self.layer.w13_weight
+        w2 = self.layer.w2_weight
+        if w13.dtype not in (torch.bfloat16, torch.float16) or w13.ndim != 3 or w2.ndim != 3:
+            return False
+        if w13.shape[2] % group_size != 0 or w2.shape[2] % group_size != 0:
+            return False
+        try:
+            from vllm.utils.torch_utils import get_accelerator_view_from_cpu_tensor
+
+            from expertflow.triton_int2_cold import PackedINT2Experts, quantize_pack_int2
+        except ImportError:
+            return False
+
+        # Quantize in chunks on GPU so 256 experts pack in <0.1s per layer without extra host RAM
+        w13_q_list, w13_s_list, w13_z_list = [], [], []
+        w2_q_list, w2_s_list, w2_z_list = [], [], []
+        chunk = 32
+        for start in range(0, self.num_experts, chunk):
+            end = min(self.num_experts, start + chunk)
+            q13, s13, z13 = quantize_pack_int2(w13[start:end].to(self.device), group_size=group_size)
+            w13_q_list.append(q13.cpu())
+            w13_s_list.append(s13.cpu())
+            w13_z_list.append(z13.cpu())
+            q2, s2, z2 = quantize_pack_int2(w2[start:end].to(self.device), group_size=group_size)
+            w2_q_list.append(q2.cpu())
+            w2_s_list.append(s2.cpu())
+            w2_z_list.append(z2.cpu())
+
+        def _to_uva(parts: list[torch.Tensor]) -> torch.Tensor:
+            t = torch.cat(parts, dim=0).pin_memory()
+            self._cold_int2_pinned_refs.append(t)
+            return get_accelerator_view_from_cpu_tensor(t)
+
+        self.cold_int2 = PackedINT2Experts(
+            w13_q=_to_uva(w13_q_list),
+            w13_scale=_to_uva(w13_s_list),
+            w13_zero=_to_uva(w13_z_list),
+            w2_q=_to_uva(w2_q_list),
+            w2_scale=_to_uva(w2_s_list),
+            w2_zero=_to_uva(w2_z_list),
+            group_size=group_size,
+        )
+        return True
 
     def record_lfu_and_rebalance(self, topk_ids: torch.Tensor, min_tokens: int = 16, rebalance_every: int = 1) -> bool:
         """Accumulate real routing frequencies during prefill and rebalance VRAM slots IN-PLACE (0 CG recaptures)."""
@@ -242,8 +291,9 @@ class _LayerHotExpertCache:
         if valid.numel() == 0:
             return False
         counts = torch.bincount(valid, minlength=self.num_experts)
-        # Mild decay keeps live workload frequencies dominant over initial dummy profile_run calls
-        self.lfu_counts.div_(2, rounding_mode="floor")
+        # Drop any dummy profile_run counts on first real workload update, then accumulate cleanly
+        if self.lfu_updates == 1:
+            self.lfu_counts.zero_()
         self.lfu_counts.add_(counts)
         self.lfu_updates += 1
         if self.lfu_updates % max(1, rebalance_every) != 0:
@@ -426,7 +476,7 @@ def _install_vllm_runtime_hooks() -> bool:
     max_decode_tokens = int(os.environ.get("EXPERTFLOW_MAX_DECODE_TOKENS", "64"))
     prefetch_budget = int(os.environ.get("EXPERTFLOW_PREFETCH_BUDGET", "24"))
 
-    # Shared dedicated prefetch CUDA stream + ordered MoERunner registry for l -> l+1 lookahead
+    # Shared dedicated prefetch CUDA stream + ordered MoERunner registry
     runner_order: list[torch.nn.Module] = []
     runner_index: dict[int, int] = {}
     prefetch_stream_holder: list[torch.cuda.Stream | None] = [None]
@@ -635,7 +685,7 @@ def _install_vllm_runtime_hooks() -> bool:
                     lfu_enabled
                     and isinstance(cache, _LayerHotExpertCache)
                     and not torch.cuda.is_current_stream_capturing()
-                    and cache.rebalances < int(os.environ.get("EXPERTFLOW_MAX_REBALANCES", "4"))
+                    and cache.rebalances < int(os.environ.get("EXPERTFLOW_MAX_REBALANCES", "16"))
                 ):
                     cache.record_lfu_and_rebalance(topk_ids, min_tokens=16, rebalance_every=1)
                 return orig_forward_modular(
@@ -663,6 +713,8 @@ def _install_vllm_runtime_hooks() -> bool:
                             cache = _LayerHotExpertCache(self, hot_slots=use_hot, stage_slots=0)
                             # Pre-populate [0 .. use_hot - 1] immediately before CUDA graph capture!
                             cache.ensure_experts(list(range(use_hot)))
+                            if os.environ.get("EXPERTFLOW_COLD_INT2", "0") == "1":
+                                cache.init_cold_int2(group_size=128)
                             self._expertflow_hot_cache = cache
                             self._expertflow_proxy = _HotLayerProxy(self, cache, use_expert_map=True)
                             self._expertflow_cold_proxy = _ColdLayerProxy(self, cache)
@@ -680,10 +732,13 @@ def _install_vllm_runtime_hooks() -> bool:
                         lfu_enabled
                         and not torch.cuda.is_current_stream_capturing()
                         and x.shape[0] >= 16
-                        and cache.rebalances < int(os.environ.get("EXPERTFLOW_MAX_REBALANCES", "4"))
+                        and cache.rebalances < int(os.environ.get("EXPERTFLOW_MAX_REBALANCES", "16"))
                     ):
                         cache.record_lfu_and_rebalance(topk_ids, min_tokens=16, rebalance_every=1)
+
                     # ZERO-SYNC FULL CUDA GRAPH PATH: native vLLM `expert_map` (-1 skips non-resident experts!)
+                    # Hot experts run in exact VRAM precision; cold tail runs either in lossless UVA or
+                    # in Fused Triton INT2-UVA (7.11x less PCIe traffic vs BF16) inside the SAME FULL CUDA Graph!
                     out_hot = self.quant_method.apply(
                         layer=self._expertflow_proxy,
                         x=x,
@@ -692,14 +747,25 @@ def _install_vllm_runtime_hooks() -> bool:
                         shared_experts=shared_experts,
                         shared_experts_input=shared_experts_input,
                     )
-                    out_cold = self.quant_method.apply(
-                        layer=self._expertflow_cold_proxy,
-                        x=x,
-                        topk_weights=topk_weights,
-                        topk_ids=topk_ids,
-                        shared_experts=None,
-                        shared_experts_input=None,
-                    )
+                    if cache.cold_int2 is not None:
+                        from expertflow.triton_int2_cold import triton_int2_cold_moe_forward
+
+                        out_cold = triton_int2_cold_moe_forward(
+                            x=x,
+                            topk_ids=topk_ids,
+                            topk_weights=topk_weights,
+                            cold_map=cache.cold_map,
+                            packed=cache.cold_int2,
+                        )
+                    else:
+                        out_cold = self.quant_method.apply(
+                            layer=self._expertflow_cold_proxy,
+                            x=x,
+                            topk_weights=topk_weights,
+                            topk_ids=topk_ids,
+                            shared_experts=None,
+                            shared_experts_input=None,
+                        )
                     if isinstance(out_hot, torch.Tensor) and isinstance(out_cold, torch.Tensor):
                         return out_hot + out_cold
                     if isinstance(out_hot, tuple) and len(out_hot) == 2 and isinstance(out_cold, torch.Tensor):

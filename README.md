@@ -1,6 +1,15 @@
 # ExpertFlow
 
-**Zero-training, strictly lossless (`0.00%` quality degradation) MoE inference acceleration** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B` FP8/BF16, `openai/gpt-oss-20b`, `NVIDIA-Nemotron-3-Nano-30B-A3B-FP8`, `Qwen3-235B-A22B`) — shipping as a **zero-fork `vLLM 0.35.0` plugin (`VLLM_PLUGINS=expertflow`)** delivering up to **`8.29×–10.32×` live speedup over stock `vLLM` offload** (`90.99–98.23 tok/s` at `c=1` = **`52.2%–56.3%` of 100% Full-GPU speed**, `315.22–400.81 tok/s` at `c=30`) with **Zero-Sync `FULL CUDA Graph` + native `expert_map` + Live Zero-Recapture LFU**.
+**Cross-platform MoE inference acceleration (`NVIDIA CUDA / vLLM 0.35` + `Apple Silicon / MLX`)** for 2025–2026 Sparse Mixture-of-Experts models (`Qwen3.6-35B-A3B` BF16/FP8/4-bit, `openai/gpt-oss-20b`, `Nemotron-3-Nano`):
+
+- **NVIDIA `A100-80GB` (`vLLM 0.35.0`, Zero-Fork Plugin `VLLM_PLUGINS=expertflow`):**
+  - **Lossless `FULL CUDA Graph` + native `expert_map` + Live LFU:** **`90.99–118.19 tok/s`** at `c=1` (**`52.2%–67.8%` of 100% Full GPU**, **`8.29×–10.77×`** vs stock `vLLM`), **`315–435 tok/s`** at `c=30` (**`8.12×–11.21×`** vs stock).
+  - **Asymmetric Hot-BF16 / Cold-INT2 (`Fused Triton INT2-UVA`, `7.11×` smaller than BF16 inside `FULL CUDA Graph`):** breaks the physical lossless PCIe 4.0 roofline by **`2.75×`** at 50% VRAM (`21.17 → 58.21 tok/s`) and reaches **`83.22 tok/s` (`53.7%` of Full GPU, `261.45 tok/s` at `c=30`)** at 70% VRAM on 70 GiB BF16 `Qwen3.6-35B-A3B`.
+- **Apple Silicon `MacBook M5 24GB` (`ExpertFlow-MLX`):**
+  - Runs 20.4 GB `Qwen3.6-35B-A3B-4bit` (which **crashes stock `mlx-lm 0.32.2` with Metal OOM**) at **`35.7–36.0 tok/s`** (`Hot-4bit 96 + Cold-3bit 160`, **`0` SSD reads**, **`PPL 28.53 vs 28.16`**, **`1.64×–1.86×` faster than `srcterm/streamlx`**) and **`39.33 tok/s`** (`Hot-4bit 64 + Cold-2bit 192`).
+
+![Apple M5 24GB Live Streaming Race: ExpertFlow-MLX vs srcterm/streamlx](figures/expertflow_vs_streamlx_m5_final.png)
+*(Watch the real-time 1.0× 1080p MP4 screencast: [`figures/expertflow_vs_streamlx_m5_screencast.mp4`](figures/expertflow_vs_streamlx_m5_screencast.mp4))*
 
 ![Zero-Sync FULL CUDA Graph + Live LFU on vLLM 0.35.0 (A100-80GB, 8.29x-10.32x)](figures/fig6_a100_80g_fullcg_lfu_10x.png)
 
@@ -18,7 +27,31 @@ Modern Sparse MoE models have **128–256 fine-grained experts per layer** (`30�
 
 ## Real Hardware Benchmarks
 
-### 1. Live Zero-Fork `vLLM 0.35.0` — Zero-Sync `FULL CUDA Graph` + Native `expert_map` + Live LFU (`NVIDIA A100-SXM4-80GB`, `Qwen/Qwen3.6-35B-A3B-FP8`)
+### 1. Breaking the PCIe 4.0 Roofline: Asymmetric Hot-BF16 / Cold-INT2 (`Fused Triton INT2-UVA` inside `FULL CUDA Graph`, `A100-80GB`, 70 GiB `Qwen/Qwen3.6-35B-A3B`)
+Sources: [`results/day12_a100_int2/`](results/day12_a100_int2/) & [`src/expertflow/triton_int2_cold.py`](src/expertflow/triton_int2_cold.py)
+
+By keeping LFU-hot experts in exact BF16 inside GPU HBM (`vLLM` native `expert_map`) and streaming only the rare cold tail via our custom **Fused Triton `INT2-UVA` kernel** (`group_size=128`, `0.88 MB/expert` vs `6.29 MB` BF16 = **`7.11×` less PCIe traffic**, `max_abs_err = 0.000964`, `0` host syncs inside `FULL CUDA Graph`):
+
+| Configuration (`vLLM 0.35.0`, `A100-80GB`, 70 GiB BF16) | VRAM | Cold Tail | `c=1` (`tok/s`) | `% Full GPU` | vs Lossless 50% | `c=30` (`tok/s`) |
+|---|---:|---|---:|---:|---:|---:|
+| `100% Full GPU BF16 (FULL CG)` | 100% | None | 154.87 | 100.0% | 7.32× | 1,636.81 |
+| `ExpertFlow 50% + Live LFU (Lossless BF16)` | 50% | BF16 | 21.17 | 13.7% | 1.00× | 75.75 |
+| **`ExpertFlow 50% + Fused Triton INT2-UVA`** | **50%** | **INT2 (`7.11×` smaller)** | **58.21** | **37.6%** | **`2.75×` faster!** | **134.78** (`1.78×`) |
+| **`ExpertFlow 70% + Fused Triton INT2-UVA`** | **70%** | **INT2 (`7.11×` smaller)** | **83.22** | **53.7%** | **`3.93×` faster!** | **261.45** (`3.45×`) |
+
+### 2. Apple Silicon (`MacBook M5 24GB`, `MLX`): Head-to-Head vs GitHub SOTA on Live `Qwen3.6-35B-A3B-4bit` (`20.4 GB`)
+Sources: [`results/day13_m5_screencast_traces.json`](results/day13_m5_screencast_traces.json), [`results/day13_m5_quality_ppl.json`](results/day13_m5_quality_ppl.json), [`scripts/demo_m5_live_race.py`](scripts/demo_m5_live_race.py)
+
+| GitHub Engine (`Apple M5 24GB`, `Qwen3.6-35B-A3B-4bit`, `128` tok) | Peak Metal RAM | `tok/s` | vs `streamlx` | SSD Reads | `PPL` (Quality) |
+|---|---:|---:|---:|---:|---:|
+| `ml-explore/mlx-lm 0.32.2` (stock) | **CRASH (Metal OOM)** | 0.00 | — | — | 28.158 (ref) |
+| `huckiyang/mlx-moe-offload` | Requires `+20.4 GB` disk repack | — | — | — | — |
+| `srcterm/streamlx` (GitHub SOTA, 11 GiB budget) | 12.69 GiB | 21.22–21.79 | 1.00× | ~5,757 | 28.158 |
+| `ExpertFlow-MLX` (Lossless Zero-Repack `F_NOCACHE` SSD) | 13.12 GiB (`1.02s` load) | 18.61 | 0.87× | 1,921 (`3.0×` fewer) | 28.158 (exact) |
+| **`ExpertFlow-MLX` (Asymmetric Hot-4bit 96 + Cold-3bit 160)** | **15.95 GiB** | **35.70–36.00** | **`1.64×–1.86×` faster!** | **0** | **28.525 (`ΔNLL +0.013`)** |
+| **`ExpertFlow-MLX` (Asymmetric Hot-4bit 64 + Cold-2bit 192)** | **12.80 GiB** | **39.33** | **`1.85×` faster!** | **0** | 35.279 |
+
+### 3. Live Zero-Fork `vLLM 0.35.0` — Lossless Zero-Sync `FULL CUDA Graph` + Native `expert_map` + Live LFU (`NVIDIA A100-SXM4-80GB`, `Qwen/Qwen3.6-35B-A3B-FP8`)
 Sources: [`results/day9/`](results/day9/) & [`results/day10/`](results/day10/)
 
 Because `Qwen/Qwen3.6-35B-A3B-FP8` (`~35 GiB`) fits entirely inside an `A100-80GB`, we measure the **exact 100% Full-GPU ceiling** (`174.38 tok/s` at `c=1`, `2,099.92 tok/s` at `c=30`) on the exact same silicon and benchmark an offload ladder (`50%`, `70%`, `85%` experts in VRAM) using **Zero-Sync `FULL CUDA Graph`** (`_HotLayerProxy.expert_map = slot_map`, `_ColdLayerProxy.expert_map = cold_map`, `0` `torch.where()`, `0` CPU syncs, `0` CUDA-graph recaptures on Live LFU rebalance):

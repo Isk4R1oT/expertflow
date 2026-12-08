@@ -1,0 +1,13 @@
+{
+  "hardware": "Apple M5 (24 GB Unified Memory)",
+  "model": "mlx-community/Qwen3.6-35B-A3B-4bit",
+  "engine": "ExpertFlow-MLX Asymmetric Hot-4bit (96/256) + Cold-3bit",
+  "load_s": 9.58,
+  "gen_tokens": 128,
+  "elapsed_s": 3.56,
+  "tok_s": 36.0,
+  "peak_metal_gib": 15.95,
+  "active_metal_gib": 15.83,
+  "ssd_reads": 0,
+  "sample": "1. PagedAttention: Memory management\n2. KV cache: Attention computation\n3. MoE: Routing and computation\n4. Expert caching: Reducing redundant computation\n\n<think>\nHere's a thinking process:\n\n1.  **Understand User Request:**\n   - **Role:** E"
+}
