@@ -6,7 +6,7 @@
   - **Lossless `FULL CUDA Graph` + native `expert_map` + Live LFU:** **`90.99–118.19 tok/s`** at `c=1` (**`52.2%–67.8%` of 100% Full GPU**, **`8.29×–10.77×`** vs stock `vLLM`), **`315–435 tok/s`** at `c=30` (**`8.12×–11.21×`** vs stock).
   - **Asymmetric Hot-BF16 / Cold-INT2 (`Fused Triton INT2-UVA`, `7.11×` smaller than BF16 inside `FULL CUDA Graph`):** breaks the physical lossless PCIe 4.0 roofline by **`2.75×`** at 50% VRAM (`21.17 → 58.21 tok/s`) and reaches **`83.22 tok/s` (`53.7%` of Full GPU, `261.45 tok/s` at `c=30`)** at 70% VRAM on 70 GiB BF16 `Qwen3.6-35B-A3B`.
 - **Apple Silicon `MacBook M5 24GB` (`ExpertFlow-MLX`):**
-  - Runs 20.4 GB `Qwen3.6-35B-A3B-4bit` (which **crashes stock `mlx-lm 0.32.2` with Metal OOM**) at **`35.7–36.0 tok/s`** (`Hot-4bit 96 + Cold-3bit 160`, **`0` SSD reads**, **`PPL 28.53 vs 28.16`**, **`1.64×–1.86×` faster than `srcterm/streamlx`**) and **`39.33 tok/s`** (`Hot-4bit 64 + Cold-2bit 192`).
+  - Runs 20.4 GB `Qwen3.6-35B-A3B-4bit` (which **crashes stock `mlx-lm 0.32.2` with Metal OOM**) using **Single-Pass Fused `w13` (`up+gate`) 3-bit MoE (`gs=128`) + exact 4-bit Dense/Attention** at **`47.7–51.0 tok/s`** (**`2.37×–2.64×` faster than `srcterm/streamlx`**, **`0` SSD reads**, `15.1 GiB` peak RAM, **`PPL 21.72 vs 20.72`**, `ΔNLL = +0.047`) and **`55.06 tok/s`** (`2.56×`, `12.64 GiB`) in `2-bit` MoE mode.
 
 ![Apple M5 24GB Live Streaming Race: ExpertFlow-MLX vs srcterm/streamlx](figures/expertflow_vs_streamlx_m5_final.png)
 *(Watch the real-time 1.0× 1080p MP4 screencast: [`figures/expertflow_vs_streamlx_m5_screencast.mp4`](figures/expertflow_vs_streamlx_m5_screencast.mp4))*
@@ -40,16 +40,19 @@ By keeping LFU-hot experts in exact BF16 inside GPU HBM (`vLLM` native `expert_m
 | **`ExpertFlow 70% + Fused Triton INT2-UVA`** | **70%** | **INT2 (`7.11×` smaller)** | **83.22** | **53.7%** | **`3.93×` faster!** | **261.45** (`3.45×`) |
 
 ### 2. Apple Silicon (`MacBook M5 24GB`, `MLX`): Head-to-Head vs GitHub SOTA on Live `Qwen3.6-35B-A3B-4bit` (`20.4 GB`)
-Sources: [`results/day13_m5_screencast_traces.json`](results/day13_m5_screencast_traces.json), [`results/day13_m5_quality_ppl.json`](results/day13_m5_quality_ppl.json), [`scripts/demo_m5_live_race.py`](scripts/demo_m5_live_race.py)
+Sources: [`src/expertflow/mlx_fused.py`](src/expertflow/mlx_fused.py), [`results/day13_m5_screencast_traces.json`](results/day13_m5_screencast_traces.json), [`results/day14_m5_fused_quality_ppl.json`](results/day14_m5_fused_quality_ppl.json), [`scripts/demo_m5_live_race.py`](scripts/demo_m5_live_race.py)
 
-| GitHub Engine (`Apple M5 24GB`, `Qwen3.6-35B-A3B-4bit`, `128` tok) | Peak Metal RAM | `tok/s` | vs `streamlx` | SSD Reads | `PPL` (Quality) |
+By fusing `up_proj + gate_proj` into a single `w13` quantized tensor (`2 gather_qmm` calls per MoE layer instead of `6`) and keeping dense Attention, GatedDeltaNet, embeddings, and `lm_head` in exact original 4-bit while compressing routed MoE experts to `3-bit (gs=128)` on the fly shard-by-shard:
+
+| GitHub Engine (`Apple M5 24GB`, `Qwen3.6-35B-A3B-4bit`, `128` tok) | Peak Metal RAM | `tok/s` | vs `streamlx` | SSD Reads | `PPL` (154-tok corpus) |
 |---|---:|---:|---:|---:|---:|
-| `ml-explore/mlx-lm 0.32.2` (stock) | **CRASH (Metal OOM)** | 0.00 | — | — | 28.158 (ref) |
+| `ml-explore/mlx-lm 0.32.2` (stock) | **CRASH (Metal OOM)** | 0.00 | — | — | 20.723 (ref) |
 | `huckiyang/mlx-moe-offload` | Requires `+20.4 GB` disk repack | — | — | — | — |
-| `srcterm/streamlx` (GitHub SOTA, 11 GiB budget) | 12.69 GiB | 21.22–21.79 | 1.00× | ~5,757 | 28.158 |
-| `ExpertFlow-MLX` (Lossless Zero-Repack `F_NOCACHE` SSD) | 13.12 GiB (`1.02s` load) | 18.61 | 0.87× | 1,921 (`3.0×` fewer) | 28.158 (exact) |
-| **`ExpertFlow-MLX` (Asymmetric Hot-4bit 96 + Cold-3bit 160)** | **15.95 GiB** | **35.70–36.00** | **`1.64×–1.86×` faster!** | **0** | **28.525 (`ΔNLL +0.013`)** |
-| **`ExpertFlow-MLX` (Asymmetric Hot-4bit 64 + Cold-2bit 192)** | **12.80 GiB** | **39.33** | **`1.85×` faster!** | **0** | 35.279 |
+| `srcterm/streamlx` (GitHub SOTA, 11 GiB budget) | 12.69 GiB | 18.04–21.50 | 1.00× | ~5,757 | 20.723 |
+| `ExpertFlow-MLX` (Lossless Zero-Repack `F_NOCACHE` SSD) | 13.12 GiB (`1.02s` load) | 18.61 | 0.87× | 1,921 (`3.0×` fewer) | 20.723 (exact) |
+| `ExpertFlow-MLX` (Split Hot-4bit 96 + Cold-3bit 160) | 15.95 GiB | 36.00 | 1.67× | 0 | `ΔNLL +0.013` |
+| **`ExpertFlow-MLX` (Single-Pass Fused `w13` 3-bit, `gs=128`)** | **15.11 GiB** | **47.67–51.04** | **`2.37×–2.64×` faster!** | **0** | **21.718 (`ΔNLL +0.047`)** |
+| **`ExpertFlow-MLX` (Single-Pass Fused `w13` 2-bit, `gs=64`)** | **12.64 GiB** | **55.06** | **`2.56×` faster!** | **0** | 34.167 |
 
 ### 3. Live Zero-Fork `vLLM 0.35.0` — Lossless Zero-Sync `FULL CUDA Graph` + Native `expert_map` + Live LFU (`NVIDIA A100-SXM4-80GB`, `Qwen/Qwen3.6-35B-A3B-FP8`)
 Sources: [`results/day9/`](results/day9/) & [`results/day10/`](results/day10/)

@@ -1,0 +1,25 @@
+{
+  "exact_4bit_reference": {
+    "nll": 3.0312,
+    "ppl": 20.723,
+    "tokens": 154
+  },
+  "fused_3bit_gs64": {
+    "nll": 3.1406,
+    "ppl": 23.118,
+    "tokens": 154,
+    "delta_nll": 0.1094
+  },
+  "fused_3bit_gs128": {
+    "nll": 3.0781,
+    "ppl": 21.718,
+    "tokens": 154,
+    "delta_nll": 0.0469
+  },
+  "fused_2bit_gs64": {
+    "nll": 3.5312,
+    "ppl": 34.167,
+    "tokens": 154,
+    "delta_nll": 0.5
+  }
+}

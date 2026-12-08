@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Live Terminal Streaming Race on Apple Silicon (MacBook M5 24GB):
-`srcterm/streamlx` (GitHub SOTA) vs `ExpertFlow-MLX` (Asymmetric Hot-4bit / Cold-3bit)
+`srcterm/streamlx` (GitHub SOTA) vs `ExpertFlow-MLX` (Single-Pass Fused w13 3-bit, gs=128)
 on April 2026 `mlx-community/Qwen3.6-35B-A3B-4bit` (20.4 GB — crashes stock `mlx-lm` with Metal OOM!).
 
 Run directly in your terminal to watch live token-by-token streaming and real-time tok/s:
@@ -67,14 +67,14 @@ def main() -> None:
     except Exception as e:
         print(f"Skipping streamlx ({e})", flush=True)
 
-    # 2. ExpertFlow-MLX: Asymmetric Hot-4bit (96/256) + Cold-3bit (160/256), 0 SSD reads
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from experiments.day13_m5_asym_4bit_2bit_vs_streamlx import load_asymmetric_mlx_model
+    # 2. ExpertFlow-MLX: Single-Pass Fused w13 3-bit (gs=128), 0 SSD reads
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+    from expertflow.mlx_fused import load_fused_mlx_model
 
     mx.reset_peak_memory()
-    print("Loading ExpertFlow-MLX (Asymmetric Hot-4bit 96 + Cold-3bit 160, 0 SSD reads)...", flush=True)
-    m_ef, tok_ef = load_asymmetric_mlx_model(MODEL_DIR, hot_slots=96, cold_bits=3)
-    ef_tok_s, ef_peak, _ = _stream_run("ExpertFlow-MLX (Hot-4bit + Cold-3bit, 0 SSD reads)", m_ef, tok_ef, max_tokens)
+    print("Loading ExpertFlow-MLX (Single-Pass Fused w13 3-bit, gs=128, 0 SSD reads)...", flush=True)
+    m_ef, tok_ef = load_fused_mlx_model(MODEL_DIR, moe_bits=3, moe_group_size=128)
+    ef_tok_s, ef_peak, _ = _stream_run("ExpertFlow-MLX (Fused w13 3-bit gs=128, 0 SSD reads)", m_ef, tok_ef, max_tokens)
 
     if streamlx_tok_s > 0:
         print(f"{'=' * 78}")

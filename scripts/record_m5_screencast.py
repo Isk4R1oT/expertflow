@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record a real-time 1.0x side-by-side 1080p MP4 screencast of live token streaming on Apple M5 24GB:
 Left:  `srcterm/streamlx` (GitHub SOTA SSD streaming)
-Right: `ExpertFlow-MLX` (Asymmetric Hot-4bit 96 + Cold-3bit 160, 0 SSD reads)
+Right: `ExpertFlow-MLX` (Single-Pass Fused w13 3-bit, gs=128, 0 SSD reads)
 Model: April 2026 `mlx-community/Qwen3.6-35B-A3B-4bit` (20.4 GB — crashes stock `mlx-lm` with Metal OOM).
 """
 from __future__ import annotations
@@ -166,7 +166,7 @@ def render_screencast(left: dict, right: dict, mp4_path: Path, final_png_path: P
 
         panes = [
             (40, 110, 940, 1020, left, "srcterm/streamlx (GitHub SOTA — SSD Streaming)", border_l, amber, "SSD reads: ~5,757"),
-            (980, 110, 1880, 1020, right, "ExpertFlow-MLX (Hot-4bit + Cold-3bit — 0 SSD Reads)", border_r, green, "SSD reads: 0  |  PPL 28.5 vs 28.2"),
+            (980, 110, 1880, 1020, right, "ExpertFlow-MLX (Fused w13 3-bit, gs=128 — 0 SSD Reads)", border_r, green, "SSD reads: 0  |  PPL 21.7 vs 20.7"),
         ]
         for x0, y0, x1, y1, tr, title, bcol, acol, extra in panes:
             d.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=pane_bg, outline=bcol, width=2)
@@ -226,7 +226,7 @@ def render_screencast(left: dict, right: dict, mp4_path: Path, final_png_path: P
 
 
 def main() -> None:
-    from experiments.day13_m5_asym_4bit_2bit_vs_streamlx import load_asymmetric_mlx_model
+    from expertflow.mlx_fused import load_fused_mlx_model
     from streamlx.integrate import load_streaming_model
 
     # 1. Record real srcterm/streamlx token timestamps
@@ -236,9 +236,9 @@ def main() -> None:
     del m_s, pools, reader
     mx.clear_cache()
 
-    # 2. Record real ExpertFlow-MLX token timestamps
+    # 2. Record real ExpertFlow-MLX token timestamps (Single-Pass Fused w13 3-bit, gs=128)
     mx.reset_peak_memory()
-    m_ef, tok_ef = load_asymmetric_mlx_model(MODEL_DIR, hot_slots=96, cold_bits=3)
+    m_ef, tok_ef = load_fused_mlx_model(MODEL_DIR, moe_bits=3, moe_group_size=128)
     right = capture_trace("ExpertFlow-MLX", m_ef, tok_ef, max_tokens=128)
     del m_ef
     mx.clear_cache()
