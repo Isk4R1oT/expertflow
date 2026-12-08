@@ -21,16 +21,23 @@ MODEL_DIR = Path(
     "/snapshots/38740b847e4cb78f352aba30aa41c76e08e6eb46"
 )
 
-PROMPT = (
-    "You are an expert distributed systems engineer. Explain step-by-step how PagedAttention, "
-    "CUDA graphs, and Mixture-of-Experts expert caching interact in a high-throughput LLM engine:\n"
+USER_QUESTION = (
+    "Write a clean, production-grade Python O(1) LRU cache class using a doubly linked list, "
+    "followed by a concise 3-bullet time/space complexity summary."
 )
 
 
-def _stream_run(label: str, model, tokenizer, max_tokens: int = 128) -> tuple[float, float, int]:
+def _stream_run(label: str, model, tokenizer, max_tokens: int = 200) -> tuple[float, float, int]:
+    messages = [{"role": "user", "content": USER_QUESTION}]
+    try:
+        prompt = tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+        )
+    except TypeError:
+        prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     sampler = make_sampler(temp=0.0)
     # Short warmup (not printed)
-    for _ in stream_generate(model, tokenizer, prompt=PROMPT, max_tokens=8, sampler=sampler):
+    for _ in stream_generate(model, tokenizer, prompt=prompt, max_tokens=8, sampler=sampler):
         pass
 
     print(f"\n{'=' * 78}")
@@ -39,7 +46,7 @@ def _stream_run(label: str, model, tokenizer, max_tokens: int = 128) -> tuple[fl
 
     t0 = time.perf_counter()
     n_tok = 0
-    for resp in stream_generate(model, tokenizer, prompt=PROMPT, max_tokens=max_tokens, sampler=sampler):
+    for resp in stream_generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, sampler=sampler):
         sys.stdout.write(resp.text)
         sys.stdout.flush()
         n_tok += 1
@@ -51,7 +58,7 @@ def _stream_run(label: str, model, tokenizer, max_tokens: int = 128) -> tuple[fl
 
 
 def main() -> None:
-    max_tokens = 128
+    max_tokens = 200
 
     # 1. Competitor: srcterm/streamlx
     streamlx_tok_s = 0.0

@@ -28,20 +28,31 @@ MODEL_DIR = Path(
     "/snapshots/38740b847e4cb78f352aba30aa41c76e08e6eb46"
 )
 
-PROMPT = (
-    "You are an expert distributed systems engineer. Explain step-by-step how PagedAttention, "
-    "CUDA graphs, and Mixture-of-Experts expert caching interact in a high-throughput LLM engine:\n"
+USER_QUESTION = (
+    "Write a clean, production-grade Python O(1) LRU cache class using a doubly linked list, "
+    "followed by a concise 3-bullet time/space complexity summary."
 )
 
 
-def capture_trace(label: str, model, tokenizer, max_tokens: int = 128) -> dict:
+def build_prompt(tokenizer) -> str:
+    messages = [{"role": "user", "content": USER_QUESTION}]
+    try:
+        return tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+        )
+    except TypeError:
+        return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+
+
+def capture_trace(label: str, model, tokenizer, max_tokens: int = 200) -> dict:
+    prompt = build_prompt(tokenizer)
     sampler = make_sampler(temp=0.0)
-    for _ in stream_generate(model, tokenizer, prompt=PROMPT, max_tokens=8, sampler=sampler):
+    for _ in stream_generate(model, tokenizer, prompt=prompt, max_tokens=8, sampler=sampler):
         pass
 
     events: list[tuple[float, str]] = []
     t0 = time.perf_counter()
-    for resp in stream_generate(model, tokenizer, prompt=PROMPT, max_tokens=max_tokens, sampler=sampler):
+    for resp in stream_generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, sampler=sampler):
         events.append((time.perf_counter() - t0, resp.text))
     dt = time.perf_counter() - t0
     peak_gb = mx.get_peak_memory() / (1024.0**3)
@@ -75,7 +86,7 @@ def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-def wrap_terminal_text(text: str, width: int = 58, max_lines: int = 24) -> list[str]:
+def wrap_terminal_text(text: str, width: int = 58, max_lines: int = 21) -> list[str]:
     lines: list[str] = []
     for raw_line in text.splitlines():
         if not raw_line:
@@ -156,7 +167,7 @@ def render_screencast(left: dict, right: dict, mp4_path: Path, final_png_path: P
         d.text((48, 26), "Apple M5 (24 GB) — Live 1.0x Real-Time Streaming: Qwen3.6-35B-A3B-4bit (20.4 GB)", fill=txt_main, font=f_title)
         d.text(
             (48, 66),
-            "Stock mlx-lm 0.32.2: CRASH (Metal OOM)  |  128 greedy tokens  |  Same prompt, real wall-clock timestamps",
+            "Stock mlx-lm 0.32.2: CRASH (Metal OOM)  |  200 greedy tokens (chat, no-think)  |  Real wall-clock timestamps",
             fill=txt_dim,
             font=f_sub,
         )
@@ -232,14 +243,14 @@ def main() -> None:
     # 1. Record real srcterm/streamlx token timestamps
     mx.reset_peak_memory()
     m_s, tok_s, pools, reader = load_streaming_model(str(MODEL_DIR), 11 << 30)
-    left = capture_trace("streamlx", m_s, tok_s, max_tokens=128)
+    left = capture_trace("streamlx", m_s, tok_s, max_tokens=200)
     del m_s, pools, reader
     mx.clear_cache()
 
     # 2. Record real ExpertFlow-MLX token timestamps (Single-Pass Fused w13 3-bit, gs=128)
     mx.reset_peak_memory()
     m_ef, tok_ef = load_fused_mlx_model(MODEL_DIR, moe_bits=3, moe_group_size=128)
-    right = capture_trace("ExpertFlow-MLX", m_ef, tok_ef, max_tokens=128)
+    right = capture_trace("ExpertFlow-MLX", m_ef, tok_ef, max_tokens=200)
     del m_ef
     mx.clear_cache()
 
